@@ -1,0 +1,37 @@
+{
+  "name": "@recall-org/recap",
+  "version": "0.1.0-alpha.1",
+  "description": "Local-first AI coding year-in-review story deck, web report, and X card generator for Recall",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/recall-org/recap.git"
+  },
+  "homepage": "https://recall-org.github.io/recap/",
+  "bugs": {
+    "url": "https://github.com/recall-org/recap/issues"
+  },
+  "bin": {
+    "recall-recap": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "test": "pnpm run build && node --test 'dist/tests/**/*.test.js'",
+    "check": "pnpm run typecheck && pnpm test"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}
