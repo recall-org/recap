@@ -261,3 +261,183 @@ test("bundled client usageJsonToPersona converts recall usage JSON accurately", 
   assert.throws(() => converter({ unrelated: true }));
   assert.throws(() => converter(null));
 });
+
+test("empty-data placeholder slides render placeholders instead of falling through to share card", () => {
+  const html = renderHtmlBundle(buildDemoPayload(), { defaultLang: "en" });
+  const clientScript = extractClientScript(html);
+  const embeddedPayload = extractPayloadJson(html);
+
+  interface StubElement {
+    id: string;
+    innerHTML: string;
+    textContent: string;
+    value: string;
+    disabled: boolean;
+    hidden: boolean;
+    dataset: Record<string, string>;
+    attrs: Record<string, string>;
+    listeners: Record<string, Array<(ev?: unknown) => void>>;
+    classList: {
+      set: Set<string>;
+      add(...names: string[]): void;
+      remove(...names: string[]): void;
+      toggle(name: string, force?: boolean): boolean;
+      contains(name: string): boolean;
+    };
+    addEventListener(type: string, fn: (ev?: unknown) => void): void;
+    setAttribute(k: string, v: string): void;
+    getAttribute(k: string): string | null;
+    querySelectorAll(sel: string): StubElement[];
+    querySelector(sel: string): StubElement | null;
+    getContext(): unknown;
+    toDataURL(): string;
+    toBlob(cb: (b: unknown) => void): void;
+    click(): void;
+  }
+
+  function makeEl(id = ""): StubElement {
+    const classSet = new Set<string>();
+    const el: StubElement = {
+      id,
+      innerHTML: "",
+      textContent: "",
+      value: "",
+      disabled: false,
+      hidden: false,
+      dataset: {},
+      attrs: {},
+      listeners: {},
+      classList: {
+        set: classSet,
+        add(...names: string[]) { for (const n of names) classSet.add(n); },
+        remove(...names: string[]) { for (const n of names) classSet.delete(n); },
+        toggle(name: string, force?: boolean) {
+          if (force === true) { classSet.add(name); return true; }
+          if (force === false) { classSet.delete(name); return false; }
+          if (classSet.has(name)) { classSet.delete(name); return false; }
+          classSet.add(name);
+          return true;
+        },
+        contains(name: string) { return classSet.has(name); }
+      },
+      addEventListener(type: string, fn: (ev?: unknown) => void) {
+        (this.listeners[type] ||= []).push(fn);
+      },
+      setAttribute(k: string, v: string) { this.attrs[k] = String(v); },
+      getAttribute(k: string) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      getContext() {
+        return new Proxy({}, {
+          get(_t, prop) {
+            if (prop === "measureText") return () => ({ width: 40 });
+            if (prop === "createLinearGradient" || prop === "createRadialGradient") {
+              return () => ({ addColorStop() {} });
+            }
+            return () => {};
+          }
+        });
+      },
+      toDataURL() { return "data:image/png;base64,"; },
+      toBlob(cb: (b: unknown) => void) { cb(null); },
+      click() {
+        for (const fn of this.listeners.click || []) fn({ preventDefault() {} });
+      }
+    };
+    return el;
+  }
+
+  const elements = new Map<string, StubElement>();
+  const getOrCreate = (id: string): StubElement => {
+    let el = elements.get(id);
+    if (!el) {
+      el = makeEl(id);
+      elements.set(id, el);
+    }
+    return el;
+  };
+  getOrCreate("rewind-payload").textContent = embeddedPayload;
+
+  const docEl = makeEl("html");
+  docEl.attrs["data-default-lang"] = "en";
+  docEl.attrs["data-mode"] = "demo";
+  docEl.dataset.defaultLang = "en";
+  docEl.dataset.mode = "demo";
+
+  const bodyEl = makeEl("body");
+  const winListeners: Record<string, Array<(ev?: unknown) => void>> = {};
+
+  class StubFileReader {
+    result = "";
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    readAsText(file: { textContent: string }) {
+      this.result = file.textContent;
+      if (this.onload) this.onload();
+    }
+  }
+
+  const locationObj = { hash: "#recap" };
+  const sandbox: Record<string, unknown> = {
+    Math, Number, String, Array, Object, Date, Map, Set, Error, RegExp, JSON, Promise,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    requestAnimationFrame: (cb: () => void) => { cb(); return 0; },
+    FileReader: StubFileReader,
+    location: locationObj,
+    localStorage: { getItem: () => null, setItem: () => {} },
+    document: {
+      documentElement: docEl,
+      body: bodyEl,
+      title: "",
+      getElementById: (id: string) => getOrCreate(id),
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      createElement: () => makeEl(""),
+      addEventListener: () => {}
+    },
+    window: {
+      location: locationObj,
+      addEventListener: (type: string, fn: (ev?: unknown) => void) => {
+        (winListeners[type] ||= []).push(fn);
+      },
+      matchMedia: () => ({ matches: false }),
+      scrollTo: () => {},
+      open: () => null
+    },
+    navigator: { clipboard: { writeText: async () => {} } },
+    history: { replaceState: () => {} }
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(clientScript, sandbox);
+
+  const fileInput = getOrCreate("usage-file-input");
+  const sampleUsageJson = JSON.stringify({
+    summary: { sessions: 12, sources: 1, models: 1, tokens: { input_tokens: 1000, output_tokens: 500, cache_read_tokens: 4000, cache_write_tokens: 0, reasoning_tokens: 0, total_tokens: 5500 } },
+    by_source: [{ source: "codex", sessions: 12, events: 40, tokens: { input_tokens: 1000, output_tokens: 500, cache_read_tokens: 4000, cache_write_tokens: 0, reasoning_tokens: 0, total_tokens: 5500 } }],
+    by_model: [{ source: "codex", provider: "openai", model: "gpt-5.3-codex", sessions: 12, events: 40, tokens: { input_tokens: 1000, output_tokens: 500, cache_read_tokens: 4000, cache_write_tokens: 0, reasoning_tokens: 0, total_tokens: 5500 } }],
+    daily: [{ period: "2026-05-01", sessions: 12, tokens: { total_tokens: 5500 } }],
+    monthly: [{ period: "2026-05", sessions: 12, tokens: { total_tokens: 5500 } }]
+  });
+  for (const fn of fileInput.listeners.change || []) {
+    fn({ target: { files: [{ textContent: sampleUsageJson }], value: "usage.json" } });
+  }
+
+  const vp = getOrCreate("slide-viewport");
+  const nextBtn = getOrCreate("btn-next");
+  const slidesHtml: string[] = [vp.innerHTML];
+  for (let i = 1; i < 8; i += 1) {
+    nextBtn.click();
+    slidesHtml.push(vp.innerHTML);
+  }
+
+  assert.ok(slidesHtml[3].includes("04 / HUMAN VOICEPRINT"), "slide 4 must show voiceprint placeholder");
+  assert.equal(slidesHtml[3].includes("08 / SHARE TO X"), false, "slide 4 must not fall through to share card");
+  assert.ok(slidesHtml[4].includes("05 / THE BOOKENDS"), "slide 5 must show bookends placeholder");
+  assert.equal(slidesHtml[4].includes("08 / SHARE TO X"), false, "slide 5 must not fall through to share card");
+  assert.ok(slidesHtml[5].includes("06 / THE LONGEST NIGHT"), "slide 6 must show longest night placeholder");
+  assert.equal(slidesHtml[5].includes("08 / SHARE TO X"), false, "slide 6 must not fall through to share card");
+  assert.ok(slidesHtml[6].includes("07 / GIFTS FOR"), "slide 7 must show gifts placeholder");
+  assert.equal(slidesHtml[6].includes("08 / SHARE TO X"), false, "slide 7 must not fall through to share card");
+  assert.ok(slidesHtml[7].includes("08 / SHARE TO X"), "slide 8 must render share card");
+});

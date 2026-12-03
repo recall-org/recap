@@ -33,12 +33,12 @@ test("writeStaticSite writes index.html and .nojekyll into output directory", ()
   }
 });
 
-test("synthetic demo personas contain zero banned private terms or real UUIDs", () => {
+test("synthetic demo personas contain zero local paths or real UUIDs", () => {
   const serialized = JSON.stringify(buildDemoPayload());
   const bannedPatterns = [
-    /ai-gateway/i,
-    /tokener/i,
     /\/Users\//,
+    /\/home\//,
+    /[A-Za-z]:\\\\Users\\\\/,
     /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i
   ];
   for (const pattern of bannedPatterns) {

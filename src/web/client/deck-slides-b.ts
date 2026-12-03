@@ -18,7 +18,7 @@ export const CLIENT_DECK_SLIDES_B = String.raw`  function renderRecapSlideB(cur,
             '<button type="button" class="tap-btn is-primary" data-copy-cli="1" style="margin-top:6px;">' + t("复制本地生成命令", "Copy local CLI command") + "</button>" +
           "</div>";
         wireDemoControls(vp);
-        return;
+        return true;
       }
       vp.innerHTML =
         "<div>" +
@@ -69,7 +69,7 @@ export const CLIENT_DECK_SLIDES_B = String.raw`  function renderRecapSlideB(cur,
             '<button type="button" class="tap-btn is-primary" data-copy-cli="1" style="margin-top:6px;">' + t("复制本地生成命令", "Copy local CLI command") + "</button>" +
           "</div>";
         wireDemoControls(vp);
-        return;
+        return true;
       }
       let spanNoteZh = "同一台机器，从年初第一问到岁末收官，完整记录都在本机。";
       let spanNoteEn = "Same local archive from opening question to year-end wrap-up.";
@@ -123,7 +123,7 @@ export const CLIENT_DECK_SLIDES_B = String.raw`  function renderRecapSlideB(cur,
             '<span class="mono" style="font-size:10.5px; color:var(--accent-soft); font-weight:700;">' + t("本机完整模式", "FULL LOCAL MODE") + "</span>" +
             '<strong class="mono" style="font-size:14px;">' + CLI_CMD + "</strong>" +
           "</div>";
-        return;
+        return true;
       }
       const repoTxt = state.revealProject ? ln.project : "████████";
       const fileTxt = state.revealProject ? hf.repo + " / " + hf.file : "████████ (" + hf.ext + ")";
