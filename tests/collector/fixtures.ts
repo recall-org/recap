@@ -211,7 +211,7 @@ export async function createCollectorFixture(): Promise<CollectorFixture> {
   const sessionsJsonl = [
     { id: "s-2025", source: "codex", title: "Old 2025 session", repo_slug: "demo-org/legacy-kit", started_at: sOldStart, updated_at: sOldStart + 600_000, message_count: 8, locations: [{ host: { id: "host-old", name: "old-box" }, directory: "/Users/alice/dev/legacy-kit" }], topology: { parents: [], thread_role: "primary" } },
     { id: "s-1", source: "claude-code", title: `Bootstrap router with ${sampleAnt}`, repo_slug: "demo-org/mesh-router", started_at: s1Start, updated_at: s1Start + 1_200_000, message_count: 14, locations: [{ host: { id: "host-a", name: "workstation-1" }, directory: "/Users/alice/dev/mesh-router" }], topology: { parents: [], thread_role: "primary" } },
-    { id: "s-2", source: "codex", title: `Midnight worker fix Bearer ${sampleBearer}`, repo_slug: "demo-org/mesh-router", started_at: s2Start, updated_at: s2Start + 3_600_000, message_count: 18, locations: [{ host: { id: "host-b", name: "workstation-2" }, directory: "/Users/alice/dev/mesh-router" }], topology: { parents: [], thread_role: "primary" } },
+    { id: "s-2", source: "codex", title: `Midnight worker fix in /Users/alice/dev/mesh-router Bearer ${sampleBearer}`, repo_slug: "demo-org/mesh-router", started_at: s2Start, updated_at: s2Start + 3_600_000, message_count: 18, locations: [{ host: { id: "host-b", name: "workstation-2" }, directory: "/Users/alice/dev/mesh-router" }], topology: { parents: [], thread_role: "primary" } },
     { id: "s-3", source: "cursor", title: "Continue midnight race fix", repo_slug: "demo-org/mesh-router", started_at: s3Start, updated_at: s3Start + 3_000_000, message_count: 16, locations: [{ host: { id: "host-b", name: "workstation-2" }, directory: "/Users/alice/dev/mesh-router" }], topology: { parents: [{ relation: "spawn", source: "codex", source_id: "src-2" }], thread_role: "primary" } },
     { id: "s-4", source: "claude-code", title: "Prototype vector cache", repo_slug: "demo-org/dormant-proto", started_at: s4Start, updated_at: s4Start + 2_400_000, message_count: 15, locations: [{ host: { id: "host-a", name: "workstation-1" }, directory: "/Users/alice/dev/dormant-proto" }], topology: { parents: [], thread_role: "primary" } },
     { id: "s-5", source: "codex", title: "Prototype vector cache follow-up", repo_slug: "demo-org/dormant-proto", started_at: s4Start + 86_400_000, updated_at: s4Start + 88_000_000, message_count: 12, locations: [{ host: { id: "host-a", name: "workstation-1" }, directory: "/Users/alice/dev/dormant-proto" }], topology: { parents: [], thread_role: "primary" } },
@@ -246,7 +246,7 @@ export async function createCollectorFixture(): Promise<CollectorFixture> {
     },
     sessionsJsonl,
     shows: {
-      "s-1": { session: sessionsJsonl[1], messages: [{ role: "user", content: `Build router using ${sampleProj}`, seq: 1, timestamp: s1Start }] },
+      "s-1": { session: sessionsJsonl[1], messages: [{ role: "user", content: `Build router at /Users/alice/dev/mesh-router using ${sampleProj}`, seq: 1, timestamp: s1Start }] },
       "s-7": { session: sessionsJsonl[7], messages: [{ role: "user", content: `Ship final docs for https:\x2f\x2f${sampleUrlCreds}@example.com/repo`, seq: 1, timestamp: s6Start }] }
     }
   };

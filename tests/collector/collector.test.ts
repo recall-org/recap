@@ -68,6 +68,8 @@ test("collectLocalRecap combines CLI protocol 2 and read-only SQLite enrichment 
     for (const secret of fx.sampleSecrets) {
       assert.ok(!serialized.includes(secret), `Expected ${secret} to be redacted`);
     }
+    assert.ok(!/\/Users\/alice\b/i.test(serialized), "Expected raw home username to be redacted");
+    assert.equal(persona.label, "local");
 
     const statAfter = fs.statSync(fx.dbPath);
     assert.equal(statAfter.size, statBefore.size);

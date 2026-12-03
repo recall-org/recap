@@ -7,6 +7,7 @@ const URL_CREDENTIAL_PATTERN = new RegExp(
 );
 const BEARER_PATTERN = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const AUTH_HEADER_PATTERN = /\b(Authorization\s*:\s*(?:Basic|Token))\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+const BARE_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const SK_ANTHROPIC_OR_PROJ_PATTERN = /\bsk-(?:ant|proj)-[A-Za-z0-9_-]{12,}\b/g;
 const SK_GENERIC_PATTERN = /\bsk-[A-Za-z0-9_-]{16,}\b/g;
 const STRIPE_SECRET_PATTERN = /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}\b/g;
@@ -15,13 +16,25 @@ const GITHUB_PAT_PATTERN = /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g;
 const AWS_KEY_PATTERN = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
 const SLACK_TOKEN_PATTERN = /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g;
 const GOOGLE_API_KEY_PATTERN = /\bAIza[0-9A-Za-z_-]{35}\b/g;
-const ENV_SECRET_PATTERN =
-  /(\b[A-Za-z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD)\b\s*=\s*['"]?)([^\s'"]{8,})(['"]?)/gi;
+const KV_SECRET_PATTERN =
+  /(\b[A-Za-z0-9_-]*(?:api[_-]?key|secret|token|password|passwd)\b['"]?\s*[:=]\s*['"]?)(?!\[REDACTED(?:_PEM_KEY)?\])([^\s'",}\]]{6,})(['"]?)/gi;
+const CLI_FLAG_SECRET_PATTERN =
+  /(--(?:password|passwd|token|api-key|secret)(?:\s+|=)['"]?)(?!\[REDACTED(?:_PEM_KEY)?\])([^\s'",}\]]{6,})(['"]?)/gi;
 
 const UNIX_HOME_PREFIX_PATTERN = new RegExp("^(?:\\x2fUsers|\\x2fhome)\\x2f[^\\x2f]+(?:\\x2f|$)", "i");
-const UNIX_HOME_INLINE_PATTERN = new RegExp("(\\x2f(?:Users|home)\\x2f)[^\\x2f\\s\"']+", "gi");
+const UNIX_HOME_INLINE_PATTERN = new RegExp(
+  "(\\x2f(?:Users|home)\\x2f)(?!\\[REDACTED\\])([^\\x2f\\s\"'`<>()\\]{},;]+)",
+  "gi"
+);
 const WINDOWS_HOME_PREFIX_PATTERN = /^[A-Za-z]:\\Users\\[^\\]+(?:\\|$)/i;
-const WINDOWS_HOME_INLINE_PATTERN = /([A-Za-z]:\\Users\\)[^\\\s"']+/gi;
+const WINDOWS_HOME_INLINE_PATTERN = /([A-Za-z]:\\Users\\)(?!\[REDACTED\])([^\\\s"'`<>()\]}.,;]+)/gi;
+
+function redactPreservingPlaceholder(prefix: string, value: string, suffix: string): string {
+  if (value === "[REDACTED]" || value === "[REDACTED_PEM_KEY]") {
+    return `${prefix}${value}${suffix}`;
+  }
+  return `${prefix}[REDACTED]${suffix}`;
+}
 
 export function scrubSecrets(input: string): string {
   if (typeof input !== "string") {
@@ -37,6 +50,7 @@ export function scrubSecrets(input: string): string {
     text = text.replace(URL_CREDENTIAL_PATTERN, "$1[REDACTED]@");
     text = text.replace(BEARER_PATTERN, "$1 [REDACTED]");
     text = text.replace(AUTH_HEADER_PATTERN, "$1 [REDACTED]");
+    text = text.replace(BARE_JWT_PATTERN, "[REDACTED]");
     text = text.replace(SK_ANTHROPIC_OR_PROJ_PATTERN, "[REDACTED]");
     text = text.replace(SK_GENERIC_PATTERN, "[REDACTED]");
     text = text.replace(STRIPE_SECRET_PATTERN, "[REDACTED]");
@@ -45,12 +59,18 @@ export function scrubSecrets(input: string): string {
     text = text.replace(AWS_KEY_PATTERN, "[REDACTED]");
     text = text.replace(SLACK_TOKEN_PATTERN, "[REDACTED]");
     text = text.replace(GOOGLE_API_KEY_PATTERN, "[REDACTED]");
-    text = text.replace(ENV_SECRET_PATTERN, (_match, prefix: string, value: string, suffix: string) => {
-      if (value === "[REDACTED]" || value === "[REDACTED_PEM_KEY]") {
-        return `${prefix}${value}${suffix}`;
-      }
-      return `${prefix}[REDACTED]${suffix}`;
-    });
+    text = text.replace(CLI_FLAG_SECRET_PATTERN, (_m, prefix: string, value: string, suffix: string) =>
+      redactPreservingPlaceholder(prefix, value, suffix)
+    );
+    text = text.replace(KV_SECRET_PATTERN, (_m, prefix: string, value: string, suffix: string) =>
+      redactPreservingPlaceholder(prefix, value, suffix)
+    );
+    text = text.replace(UNIX_HOME_INLINE_PATTERN, (_m, prefix: string, segment: string) =>
+      segment === "[REDACTED]" ? `${prefix}${segment}` : `${prefix}[REDACTED]`
+    );
+    text = text.replace(WINDOWS_HOME_INLINE_PATTERN, (_m, prefix: string, segment: string) =>
+      segment === "[REDACTED]" ? `${prefix}${segment}` : `${prefix}[REDACTED]`
+    );
     return text;
   } catch {
     return "[REDACTED]";

@@ -13,8 +13,9 @@ test("scrubSecrets redacts OpenAI, Anthropic, GitHub, AWS, Slack, Google, Bearer
   const sampleAws = ["AKIA", "0".repeat(16)].join("");
   const sampleSlack = ["xoxb", "1".repeat(10), "g".repeat(12)].join("-");
   const sampleGoogle = ["AIza", "h".repeat(35)].join("");
-  const sampleJwt = ["eyJ" + "a".repeat(17), "payloadpart", "signaturepart"].join(".");
+  const sampleJwt = ["eyJ" + "a".repeat(17), "eyJ" + "b".repeat(17), "signaturepart"].join(".");
   const bearerHeader = `Authorization: Bearer ${sampleJwt}`;
+  const bareJwtText = `raw jwt ${sampleJwt} end`;
   const pemBody = "M".repeat(24);
   const pemBlock = [
     "-----BEGIN RSA ",
@@ -25,15 +26,29 @@ test("scrubSecrets redacts OpenAI, Anthropic, GitHub, AWS, Slack, Google, Bearer
   const urlWithCreds = `postgres:\x2f\x2fadmin:${samplePass}@db.internal.example:5432/app`;
   const envVal = "val-" + "z".repeat(16);
   const envSecret = `OPENAI_API_KEY="${envVal}"`;
+  const jsonSecretVal = "json-" + "q".repeat(12);
+  const jsonSecret = `{"password": "${jsonSecretVal}"}`;
+  const yamlSecretVal = "yaml-" + "r".repeat(12);
+  const yamlSecret = `api_key: ${yamlSecretVal}`;
+  const cliSecretVal = "cli-" + "w".repeat(12);
+  const cliSecret = `curl --password ${cliSecretVal} https:\x2f\x2fexample.com`;
+  const homeUnix = "Inspect /Users/alicesmith/work/project/src/main.ts and /home/bobdev/app.ts";
+  const homeWin = "Check C:\\Users\\caroldev\\repos\\tool\\index.ts";
 
   const input = [
     `Use ${sampleOpenAi} and ${sampleAnthropic} or ${sampleGeneric}`,
     `GitHub tokens ${sampleGhp} and ${sampleGho} and ${sampleGhPat}`,
     `AWS ${sampleAws} Slack ${sampleSlack} Google ${sampleGoogle}`,
     bearerHeader,
+    bareJwtText,
     pemBlock,
     `Connect to ${urlWithCreds}`,
-    envSecret
+    envSecret,
+    jsonSecret,
+    yamlSecret,
+    cliSecret,
+    homeUnix,
+    homeWin
   ].join("\n");
 
   const scrubbed = scrubSecrets(input);
@@ -51,10 +66,21 @@ test("scrubSecrets redacts OpenAI, Anthropic, GitHub, AWS, Slack, Google, Bearer
     samplePass,
     pemBody,
     envVal,
-    sampleJwt
+    jsonSecretVal,
+    yamlSecretVal,
+    cliSecretVal,
+    sampleJwt,
+    "alicesmith",
+    "bobdev",
+    "caroldev"
   ]) {
     assert.equal(scrubbed.includes(secret), false, `Expected secret to be redacted: ${secret}`);
   }
+
+  assert.match(scrubbed, /\/Users\/\[REDACTED\]\/work\/project\/src\/main\.ts/);
+  assert.match(scrubbed, /\/home\/\[REDACTED\]\/app\.ts/);
+  assert.match(scrubbed, /C:\\Users\\\[REDACTED\]\\repos\\tool\\index\.ts/);
+  assert.equal(scrubSecrets(scrubbed), scrubbed);
 
   assert.match(scrubbed, /postgres:\x2f\x2f\[REDACTED\]@db\.internal\.example:5432\/app/);
   assert.match(scrubbed, /Bearer \[REDACTED\]/);

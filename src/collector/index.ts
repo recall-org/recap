@@ -127,9 +127,7 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
     }
   }
 
-  const label = scrubSecrets(
-    options?.label?.trim() || infoJson.remote?.host?.name?.trim() || "local"
-  );
+  const label = scrubSecrets(options?.label?.trim() || "local");
   const usageBaseline = usageJsonToPersonaData(usageJson, { year, label });
   const yearSessions = normalizeYearSessions(allSessions, year);
 

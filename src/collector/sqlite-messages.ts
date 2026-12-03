@@ -142,7 +142,8 @@ export function extractSqliteMessages(
     : "";
   const msgRows = db
     .prepare(
-      `SELECT m.session_id, m.content, m.timestamp, m.seq, s.source, s.started_at
+      `SELECT m.session_id, substr(m.content, 1, 512) AS content, length(m.content) AS content_len,
+              m.timestamp, m.seq, s.source, s.started_at
        FROM messages m
        JOIN sessions s ON s.id = m.session_id
        WHERE m.role = 'user'
@@ -160,6 +161,7 @@ export function extractSqliteMessages(
     ) as Array<{
     session_id: string;
     content: unknown;
+    content_len: unknown;
     timestamp: unknown;
     seq: unknown;
     source: unknown;
@@ -204,7 +206,9 @@ export function extractSqliteMessages(
     const sessionId = typeof row.session_id === "string" ? row.session_id : "";
     const seq = toNonNegativeInt(typeof row.seq === "number" ? row.seq : Number(row.seq));
 
-    quarterLengths[quarterIdx].push(scrubbed.length);
+    const rawLen = toNonNegativeInt(typeof row.content_len === "number" ? row.content_len : Number(row.content_len));
+    const effectiveLen = rawLen > 512 ? rawLen : scrubbed.length;
+    quarterLengths[quarterIdx].push(effectiveLen);
 
     if (COMMIT_PROMPT_PATTERN.test(scrubbed)) {
       commitTotal += 1;
@@ -213,7 +217,7 @@ export function extractSqliteMessages(
       }
     }
 
-    if (scrubbed.length >= 2 && scrubbed.length <= 40) {
+    if (rawLen <= 512 && scrubbed.length >= 2 && scrubbed.length <= 40) {
       const key = normalizeCatchphraseKey(scrubbed);
       if (key.length >= 2) {
         let bucket = phraseBuckets.get(key);
@@ -236,6 +240,7 @@ export function extractSqliteMessages(
     }
 
     if (
+      rawLen <= 512 &&
       scrubbed.length >= 8 &&
       scrubbed.length <= 280 &&
       CORRECTION_PATTERN.test(scrubbed)
