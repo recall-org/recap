@@ -1,0 +1,362 @@
+import type {
+  Catchphrase,
+  CommitNightStat,
+  NightCatchphrase,
+  OperatorCorrection,
+  PromptCompression
+} from "../contracts/payload.js";
+import { roundOneDecimal, toNonNegativeInt } from "./metrics.js";
+import { normalizeTimestampMs } from "./recall-cli.js";
+import { scrubSecrets, truncateScrubbed } from "./scrub.js";
+
+export interface SqlitePreparedStatement {
+  all(...params: unknown[]): unknown[];
+}
+
+export interface SqliteDatabaseHandle {
+  exec(sql: string): void;
+  prepare(sql: string): SqlitePreparedStatement;
+  close(): void;
+}
+
+export interface SqliteYearBounds {
+  year: number;
+  yearStartMs: number;
+  yearEndMs: number;
+  yearStartSec: number;
+  yearEndSec: number;
+}
+
+export interface SqliteMessagesResult {
+  used: boolean;
+  top_catchphrases: Catchphrase[];
+  night_catchphrases: NightCatchphrase[];
+  commit_night_stat: CommitNightStat;
+  operator_corrections: OperatorCorrection[];
+  prompt_compression: PromptCompression[];
+}
+
+const COMMIT_PROMPT_PATTERN =
+  /(?:\bgit\s+commit\b|(?:^|\s)\/commit\b|\bcommit\b|提交代码|帮我提交|提交一下|打个\s*commit)/i;
+const CORRECTION_PATTERN =
+  /(?:不要|别再|别用|别改|别加|不用|禁止|永远不要|改成|不是这样|不对|错了吧|停下|先别|\b(?:don't|do not|never|stop|instead|always|wrong|please don't|do not add|don't touch)\b)/i;
+const SYSTEM_NOISE_PATTERN =
+  /^<(?:system-reminder|environment_context|user_instructions|command-name|local-command-caveat)\b/i;
+const TRAILING_PUNCT_PATTERN = /[.!?。！？,，:：;；]+$/g;
+
+export function getTableColumns(db: SqliteDatabaseHandle, tableName: string): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info("${tableName}")`).all() as Array<{ name?: string }>;
+  const cols = new Set<string>();
+  for (const row of rows) {
+    if (typeof row.name === "string") {
+      cols.add(row.name);
+    }
+  }
+  return cols;
+}
+
+export function formatLocalDate(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function isInTargetYear(ms: number | null, year: number): ms is number {
+  if (ms === null) {
+    return false;
+  }
+  return new Date(ms).getFullYear() === year;
+}
+
+function computeMedian(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) {
+    return sorted[mid];
+  }
+  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function normalizeCatchphraseKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(TRAILING_PUNCT_PATTERN, "")
+    .trim();
+}
+
+export function extractSqliteMessages(
+  db: SqliteDatabaseHandle,
+  tables: Set<string>,
+  hasValidSessions: boolean,
+  bounds: SqliteYearBounds
+): SqliteMessagesResult {
+  const top_catchphrases: Catchphrase[] = [];
+  const night_catchphrases: NightCatchphrase[] = [];
+  let commit_night_stat: CommitNightStat = { night: 0, total: 0, pct: 0 };
+  const operator_corrections: OperatorCorrection[] = [];
+  const prompt_compression: PromptCompression[] = ["Q1", "Q2", "Q3", "Q4"].map((quarter) => ({
+    quarter,
+    median_chars: 0,
+    samples: 0
+  }));
+
+  if (!hasValidSessions || !tables.has("messages")) {
+    return {
+      used: false,
+      top_catchphrases,
+      night_catchphrases,
+      commit_night_stat,
+      operator_corrections,
+      prompt_compression
+    };
+  }
+
+  const msgCols = getTableColumns(db, "messages");
+  if (
+    !msgCols.has("session_id") ||
+    !msgCols.has("role") ||
+    !msgCols.has("content") ||
+    !msgCols.has("timestamp") ||
+    !msgCols.has("seq")
+  ) {
+    return {
+      used: false,
+      top_catchphrases,
+      night_catchphrases,
+      commit_night_stat,
+      operator_corrections,
+      prompt_compression
+    };
+  }
+
+  const hasOrigin = msgCols.has("origin");
+  const originFilter = hasOrigin
+    ? "AND (m.origin IS NULL OR m.origin NOT IN ('context', 'automation'))"
+    : "";
+  const msgRows = db
+    .prepare(
+      `SELECT m.session_id, substr(m.content, 1, 512) AS content, length(m.content) AS content_len,
+              m.timestamp, m.seq, s.source, s.started_at
+       FROM messages m
+       JOIN sessions s ON s.id = m.session_id
+       WHERE m.role = 'user'
+         ${originFilter}
+         AND (
+           (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
+           OR (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
+         )`
+    )
+    .all(
+      bounds.yearStartMs,
+      bounds.yearEndMs,
+      bounds.yearStartSec,
+      bounds.yearEndSec
+    ) as Array<{
+    session_id: string;
+    content: unknown;
+    content_len: unknown;
+    timestamp: unknown;
+    seq: unknown;
+    source: unknown;
+    started_at: unknown;
+  }>;
+
+  const quarterLengths: number[][] = [[], [], [], []];
+  let commitTotal = 0;
+  let commitNight = 0;
+
+  interface PhraseBucket {
+    count: number;
+    nightCount: number;
+    sources: Map<string, number>;
+    displayCounts: Map<string, number>;
+  }
+  const phraseBuckets = new Map<string, PhraseBucket>();
+  const seenCorrectionKeys = new Set<string>();
+  const correctionCandidates: Array<OperatorCorrection & { ts: number }> = [];
+
+  for (const row of msgRows) {
+    const rawContent = typeof row.content === "string" ? row.content : "";
+    const collapsedRaw = rawContent.replace(/\s+/g, " ").trim();
+    if (collapsedRaw.length === 0 || SYSTEM_NOISE_PATTERN.test(collapsedRaw)) {
+      continue;
+    }
+    const ts = normalizeTimestampMs(row.timestamp) ?? normalizeTimestampMs(row.started_at);
+    if (!isInTargetYear(ts, bounds.year)) {
+      continue;
+    }
+
+    const scrubbed = scrubSecrets(collapsedRaw).replace(/\s+/g, " ").trim();
+    if (scrubbed.length === 0) {
+      continue;
+    }
+
+    const dateObj = new Date(ts);
+    const hour = dateObj.getHours();
+    const quarterIdx = Math.floor(dateObj.getMonth() / 3);
+    const isNight = hour >= 0 && hour < 6;
+    const source = typeof row.source === "string" ? row.source.trim() : "unknown";
+    const sessionId = typeof row.session_id === "string" ? row.session_id : "";
+    const seq = toNonNegativeInt(typeof row.seq === "number" ? row.seq : Number(row.seq));
+
+    const rawLen = toNonNegativeInt(typeof row.content_len === "number" ? row.content_len : Number(row.content_len));
+    const effectiveLen = rawLen > 512 ? rawLen : scrubbed.length;
+    quarterLengths[quarterIdx].push(effectiveLen);
+
+    if (COMMIT_PROMPT_PATTERN.test(scrubbed)) {
+      commitTotal += 1;
+      if (isNight) {
+        commitNight += 1;
+      }
+    }
+
+    if (rawLen <= 512 && scrubbed.length >= 2 && scrubbed.length <= 40) {
+      const key = normalizeCatchphraseKey(scrubbed);
+      if (key.length >= 2) {
+        let bucket = phraseBuckets.get(key);
+        if (!bucket) {
+          bucket = {
+            count: 0,
+            nightCount: 0,
+            sources: new Map(),
+            displayCounts: new Map()
+          };
+          phraseBuckets.set(key, bucket);
+        }
+        bucket.count += 1;
+        if (isNight) {
+          bucket.nightCount += 1;
+        }
+        bucket.sources.set(source, (bucket.sources.get(source) ?? 0) + 1);
+        bucket.displayCounts.set(scrubbed, (bucket.displayCounts.get(scrubbed) ?? 0) + 1);
+      }
+    }
+
+    if (
+      rawLen <= 512 &&
+      scrubbed.length >= 8 &&
+      scrubbed.length <= 280 &&
+      CORRECTION_PATTERN.test(scrubbed)
+    ) {
+      const corrKey = scrubbed.toLowerCase();
+      if (!seenCorrectionKeys.has(corrKey)) {
+        seenCorrectionKeys.add(corrKey);
+        correctionCandidates.push({
+          id: `${sessionId}:${seq}`,
+          text: truncateScrubbed(scrubbed, 200),
+          source,
+          date: formatLocalDate(ts),
+          session_id: sessionId,
+          seq,
+          ts
+        });
+      }
+    }
+  }
+
+  for (let q = 0; q < 4; q += 1) {
+    prompt_compression[q] = {
+      quarter: `Q${q + 1}`,
+      median_chars: computeMedian(quarterLengths[q]),
+      samples: quarterLengths[q].length
+    };
+  }
+
+  commit_night_stat = {
+    night: commitNight,
+    total: commitTotal,
+    pct: commitTotal > 0 ? roundOneDecimal((commitNight / commitTotal) * 100) : 0
+  };
+
+  const phraseSummary = Array.from(phraseBuckets.values())
+    .filter((bucket) => bucket.count >= 2)
+    .map((bucket) => {
+      let bestDisplay = "";
+      let bestDisplayCount = -1;
+      for (const [display, count] of bucket.displayCounts.entries()) {
+        if (
+          count > bestDisplayCount ||
+          (count === bestDisplayCount && display.localeCompare(bestDisplay) < 0)
+        ) {
+          bestDisplay = display;
+          bestDisplayCount = count;
+        }
+      }
+      let topSource = "";
+      let topSourceCount = -1;
+      for (const [src, count] of bucket.sources.entries()) {
+        if (
+          count > topSourceCount ||
+          (count === topSourceCount && src.localeCompare(topSource) < 0)
+        ) {
+          topSource = src;
+          topSourceCount = count;
+        }
+      }
+      return {
+        text: bestDisplay,
+        count: bucket.count,
+        nightCount: bucket.nightCount,
+        topSource,
+        topSourcePct:
+          bucket.count > 0 ? roundOneDecimal((topSourceCount / bucket.count) * 100) : 0
+      };
+    });
+
+  for (const item of [...phraseSummary]
+    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
+    .slice(0, 10)) {
+    top_catchphrases.push({
+      text: item.text,
+      count: item.count,
+      top_source: item.topSource,
+      top_source_pct: item.topSourcePct,
+      night_count: item.nightCount
+    });
+  }
+
+  for (const item of phraseSummary
+    .filter((entry) => entry.nightCount >= 2)
+    .sort(
+      (a, b) =>
+        b.nightCount - a.nightCount ||
+        b.count - a.count ||
+        a.text.localeCompare(b.text)
+    )
+    .slice(0, 8)) {
+    night_catchphrases.push({
+      text: item.text,
+      count: item.nightCount,
+      total_count: item.count,
+      top_source: item.topSource
+    });
+  }
+
+  correctionCandidates.sort((a, b) => b.ts - a.ts || a.id.localeCompare(b.id));
+  for (const item of correctionCandidates.slice(0, 12)) {
+    operator_corrections.push({
+      id: item.id,
+      text: item.text,
+      source: item.source,
+      date: item.date,
+      session_id: item.session_id,
+      seq: item.seq
+    });
+  }
+
+  return {
+    used: true,
+    top_catchphrases,
+    night_catchphrases,
+    commit_night_stat,
+    operator_corrections,
+    prompt_compression
+  };
+}
