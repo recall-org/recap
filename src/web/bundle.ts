@@ -34,6 +34,7 @@ export function renderHtmlBundle(
   const isDemo = payload.mode === "demo";
   const embeddedJson = escapeEmbeddedJson(payload);
 
+  const escapedUsageCmd = "recall usage --json --project all --time all &gt; usage.json";
   const initialDemoSlot = isDemo
     ? `<div id="recap-demo-slot"><div class="demo-callout" data-demo-drop="1"><div class="demo-callout-copy"><span class="demo-badge-line">● ${
         defaultLang === "en"
@@ -41,9 +42,11 @@ export function renderHtmlBundle(
           : "示例模式 · 100% 本地预览（0 字节上传）"
       }</span><span class="demo-sub-line">${
         defaultLang === "en"
-          ? "Run the local CLI for full Recap cards, or drop a local `recall usage --json` file."
-          : "运行本地 CLI 生成完整 8 页回忆，或拖入 `recall usage --json` 文件即时预览。"
-      }</span></div><div class="demo-actions"><button type="button" class="demo-cmd-btn" data-copy-cli="1">⌘ npx @recall-org/recap</button><button type="button" class="demo-drop-btn" data-pick-usage="1">${
+          ? `Run <code>npx @recall-org/recap</code> for full 8-card stories, or run <button type="button" class="demo-inline-cmd" data-copy-usage="1" title="Click to copy export command">${escapedUsageCmd}</button> and drop it here:`
+          : `运行 <code>npx @recall-org/recap</code> 生成完整 8 页回忆；或先执行 <button type="button" class="demo-inline-cmd" data-copy-usage="1" title="点击复制导出命令">${escapedUsageCmd}</button> 再拖入或导入：`
+      }</span></div><div class="demo-actions"><button type="button" class="demo-cmd-btn" data-copy-cli="1">⌘ npx @recall-org/recap</button><button type="button" class="demo-cmd-btn is-secondary" data-copy-usage="1" title="${escapedUsageCmd}">${
+        defaultLang === "en" ? "⌘ Copy export cmd" : "⌘ 复制导出命令"
+      }</button><button type="button" class="demo-drop-btn" data-pick-usage="1">${
         defaultLang === "en" ? "Drop local usage.json" : "导入本地 usage.json 预览"
       }</button></div></div></div>`
     : `<div id="recap-demo-slot" class="is-hidden"></div>`;

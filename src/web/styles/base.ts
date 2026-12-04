@@ -448,7 +448,25 @@ button { font: inherit; cursor: pointer; }
 }
 .demo-sub-line {
   font-size: 11.5px;
+  line-height: 1.5;
   color: var(--ink-soft);
+}
+.demo-inline-cmd {
+  appearance: none;
+  border: 1px solid var(--rule-strong);
+  background-color: var(--card-elev);
+  color: var(--ink);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.demo-inline-cmd:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-bg);
 }
 .demo-actions {
   display: flex;
@@ -466,6 +484,15 @@ button { font: inherit; cursor: pointer; }
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
+}
+.demo-cmd-btn.is-secondary {
+  background-color: var(--card-soft);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+.demo-cmd-btn.is-secondary:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-bg);
 }
 .demo-drop-btn {
   appearance: none;

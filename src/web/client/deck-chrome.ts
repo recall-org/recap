@@ -1,15 +1,20 @@
 export const CLIENT_DECK_CHROME = String.raw`  function renderDemoCalloutHtml(isReport) {
+    const inlineCmd =
+      '<button type="button" class="demo-inline-cmd" data-copy-usage="1" title="' +
+      t("点击复制导出命令", "Click to copy export command") + '">' +
+      esc(USAGE_EXPORT_CMD) + "</button>";
     return (
       '<div class="demo-callout ' + (isReport ? "is-report" : "") + '" data-demo-drop="1">' +
         '<div class="demo-callout-copy">' +
           '<span class="demo-badge-line">● ' + t("示例模式 · 100% 本地预览（0 字节上传）", "DEMO MODE · 100% LOCAL PREVIEW (0 BYTES UPLOADED)") + "</span>" +
           '<span class="demo-sub-line">' + t(
-            "运行本地 CLI 生成完整 8 页回忆，或拖入 recall usage --json 文件即时预览。",
-            "Run the local CLI for full Recap cards, or drop a local recall usage --json file."
+            "运行 <code>" + CLI_CMD + "</code> 生成完整 8 页回忆；或先执行 " + inlineCmd + " 再拖入或导入：",
+            "Run <code>" + CLI_CMD + "</code> for full 8-card stories, or run " + inlineCmd + " and drop it here:"
           ) + "</span>" +
         "</div>" +
         '<div class="demo-actions">' +
           '<button type="button" class="demo-cmd-btn" data-copy-cli="1">⌘ ' + CLI_CMD + "</button>" +
+          '<button type="button" class="demo-cmd-btn is-secondary" data-copy-usage="1" title="' + esc(USAGE_EXPORT_CMD) + '">' + t("⌘ 复制导出命令", "⌘ Copy export cmd") + "</button>" +
           '<button type="button" class="demo-drop-btn" data-pick-usage="1">' + t("导入本地 usage.json 预览", "Drop local usage.json") + "</button>" +
         "</div>" +
       "</div>"
@@ -21,6 +26,11 @@ export const CLIENT_DECK_CHROME = String.raw`  function renderDemoCalloutHtml(is
     root.querySelectorAll("[data-copy-cli]").forEach(btn => {
       btn.addEventListener("click", () => {
         copyText(CLI_CMD, t("已复制：" + CLI_CMD, "Copied: " + CLI_CMD));
+      });
+    });
+    root.querySelectorAll("[data-copy-usage]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        copyText(USAGE_EXPORT_CMD, t("已复制：" + USAGE_EXPORT_CMD, "Copied: " + USAGE_EXPORT_CMD));
       });
     });
     root.querySelectorAll("[data-pick-usage]").forEach(btn => {
@@ -48,10 +58,11 @@ export const CLIENT_DECK_CHROME = String.raw`  function renderDemoCalloutHtml(is
       mobileDemoBar.classList.toggle("is-hidden", !isDemoMode());
       if (isDemoMode()) {
         mobileDemoBar.innerHTML =
-          '<span>DEMO · ' + CLI_CMD + "</span>" +
+          '<span>DEMO</span>' +
           '<span class="mobile-demo-actions">' +
-            '<button type="button" class="mobile-demo-btn" data-copy-cli="1">' + t("复制", "Copy") + "</button>" +
-            '<button type="button" class="mobile-demo-btn is-accent" data-pick-usage="1">usage.json</button>' +
+            '<button type="button" class="mobile-demo-btn" data-copy-cli="1" title="' + esc(CLI_CMD) + '">⌘ npx</button>' +
+            '<button type="button" class="mobile-demo-btn" data-copy-usage="1" title="' + esc(USAGE_EXPORT_CMD) + '">' + t("⌘ 导出命令", "⌘ Export cmd") + "</button>" +
+            '<button type="button" class="mobile-demo-btn is-accent" data-pick-usage="1">' + t("导入 usage.json", "Drop usage.json") + "</button>" +
           "</span>";
         wireDemoControls(mobileDemoBar);
       }
