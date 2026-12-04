@@ -81,14 +81,20 @@ jobs:
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           if npm view "@recall-org/recap@${VERSION}" version >/dev/null 2>&1; then
             echo "@recall-org/recap@${VERSION} is already published on npm."
             exit 0
           fi
+          tarballs=(./release-artifacts/*.tgz)
+          if [[ ${#tarballs[@]} -ne 1 ]]; then
+            echo "::error::Expected 1 tarball in ./release-artifacts, found ${#tarballs[@]}"
+            exit 1
+          fi
           if [[ "$IS_PRERELEASE" == "true" ]]; then
-            npm publish release-artifacts/*.tgz --access public --tag "$STAGE"
+            npm publish "${tarballs[0]}" --access public --tag "$STAGE"
           else
-            npm publish release-artifacts/*.tgz --access public
+            npm publish "${tarballs[0]}" --access public
           fi
 
       - name: Publish GitHub Release
@@ -97,12 +103,18 @@ jobs:
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "GitHub Release $RELEASE_TAG already exists."
             exit 0
+          fi
+          tarballs=(./release-artifacts/*.tgz)
+          if [[ ${#tarballs[@]} -ne 1 ]]; then
+            echo "::error::Expected 1 tarball in ./release-artifacts, found ${#tarballs[@]}"
+            exit 1
           fi
           args=(--verify-tag --generate-notes)
           if [[ "$IS_PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
           fi
-          gh release create "$RELEASE_TAG" release-artifacts/*.tgz "${args[@]}"
+          gh release create "$RELEASE_TAG" "${tarballs[0]}" "${args[@]}"
