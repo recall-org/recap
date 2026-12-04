@@ -34,6 +34,7 @@ export function renderHtmlBundle(
   const isDemo = payload.mode === "demo";
   const embeddedJson = escapeEmbeddedJson(payload);
 
+  const recallRepoUrl = "https://github.com/samzong/Recall";
   const escapedUsageCmd = "recall usage --json --project all --time all &gt; usage.json";
   const initialDemoSlot = isDemo
     ? `<div id="recap-demo-slot"><div class="demo-callout" data-demo-drop="1"><div class="demo-callout-copy"><span class="demo-badge-line">● ${
@@ -42,11 +43,11 @@ export function renderHtmlBundle(
           : "示例模式 · 100% 本地预览（0 字节上传）"
       }</span><span class="demo-sub-line">${
         defaultLang === "en"
-          ? `Run <code>npx @recall-org/recap</code> for full 8-card stories, or run <button type="button" class="demo-inline-cmd" data-copy-usage="1" title="Click to copy export command">${escapedUsageCmd}</button> and drop it here:`
-          : `运行 <code>npx @recall-org/recap</code> 生成完整 8 页回忆；或先执行 <button type="button" class="demo-inline-cmd" data-copy-usage="1" title="点击复制导出命令">${escapedUsageCmd}</button> 再拖入或导入：`
-      }</span></div><div class="demo-actions"><button type="button" class="demo-cmd-btn" data-copy-cli="1">⌘ npx @recall-org/recap</button><button type="button" class="demo-cmd-btn is-secondary" data-copy-usage="1" title="${escapedUsageCmd}">${
-        defaultLang === "en" ? "⌘ Copy export cmd" : "⌘ 复制导出命令"
-      }</button><button type="button" class="demo-drop-btn" data-pick-usage="1">${
+          ? "Run local CLI for all 8 cards, or copy command to export &amp; drop:"
+          : "本地 CLI 生成完整 8 页；或点下方命令复制导出后拖入："
+      }</span><button type="button" class="demo-export-bar" data-copy-usage="1" title="${escapedUsageCmd}"><span class="demo-export-code">${escapedUsageCmd}</span><span class="demo-export-tag">${
+        defaultLang === "en" ? "Copy" : "复制"
+      }</span></button></div><div class="demo-actions"><button type="button" class="demo-cmd-btn" data-copy-cli="1">⌘ npx @recall-org/recap</button><button type="button" class="demo-drop-btn" data-pick-usage="1">${
         defaultLang === "en" ? "Drop local usage.json" : "导入本地 usage.json 预览"
       }</button></div></div></div>`
     : `<div id="recap-demo-slot" class="is-hidden"></div>`;
@@ -74,10 +75,10 @@ ${WEB_STYLES}
         <div class="mobile-demo-bar${isDemo ? "" : " is-hidden"}" id="mobile-demo-bar"></div>
         <div class="progress-bars" id="progress-bars" role="tablist" aria-label="Recap progress"></div>
         <div class="top-bar">
-          <div class="brand-pill">
+          <a class="brand-pill" id="deck-brand-link" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star samzong/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
             <span class="brand-dot"></span>
             <span id="brand-title">RECALL '${shortYear}</span>
-          </div>
+          </a>
           <div class="top-actions">
             <button type="button" class="mini-pill" id="btn-open-report">${defaultLang === "en" ? "Web" : "完整版"}</button>
             <button type="button" class="mini-pill" id="btn-lang">${defaultLang === "en" ? "中文" : "EN"}</button>
@@ -102,6 +103,7 @@ ${WEB_STYLES}
     ${initialDemoSlot}
     <button type="button" class="desk-report-cta" id="desk-report-cta">${defaultLang === "en" ? "☷ Open Full Web Report →" : "☷ 切换到完整网页年度报告 →"}</button>
     <div class="edge-switcher" id="edge-switcher" aria-label="Persona switcher"></div>
+    <div class="deck-colophon" id="deck-colophon">${defaultLang === "en" ? "Powered by open-source Recall · " : "由开源 Recall 驱动 · "}<a class="colophon-star" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer">★ Star on GitHub ↗</a></div>
   </div>
 </div>
 
@@ -109,10 +111,10 @@ ${WEB_STYLES}
   <header class="report-header">
     <div class="report-header-inner">
       <div style="display:flex; align-items:center; gap:12px;">
-        <div class="brand-pill" style="font-size:12px; color:var(--ink);">
+        <a class="brand-pill" id="rep-brand-link" style="font-size:12px; color:var(--ink);" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star samzong/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
           <span class="brand-dot"></span>
           <span id="rep-brand-title">RECALL RECAP '${shortYear}</span>
-        </div>
+        </a>
         <div class="view-switch" role="group" aria-label="View mode">
           <button type="button" id="rep-sw-recap" aria-pressed="false">${defaultLang === "en" ? "▣ Recap Cards" : "▣ Recap 卡片"}</button>
           <button type="button" id="rep-sw-report" aria-pressed="true">${defaultLang === "en" ? "☷ Full Web Report" : "☷ 完整网页版"}</button>

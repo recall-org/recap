@@ -115,6 +115,10 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
             '<button type="button" class="x-btn-sub" id="btn-copy-receipt">' + t("复制纯文本热敏小票 (ASCII)", "Copy Plain-Text Receipt (ASCII)") + "</button>" +
           "</div>" +
         "</div>" +
-      "</section>"
+      "</section>" +
+      '<footer class="report-colophon">' +
+        t("本地优先 · 0 字节上传 · 由开源 Recall 驱动 · ", "Local-first · 0 bytes uploaded · Powered by open-source Recall · ") +
+        '<a class="colophon-star" href="' + RECALL_REPO_URL + '" target="_blank" rel="noopener noreferrer">★ Star samzong/Recall on GitHub ↗</a>' +
+      "</footer>"
     );
   }`;

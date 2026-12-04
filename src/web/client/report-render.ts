@@ -14,6 +14,8 @@ export const CLIENT_REPORT_RENDER = String.raw`  function renderReport() {
 
     const repBrand = document.getElementById("rep-brand-title");
     if (repBrand) repBrand.textContent = "RECALL RECAP '" + String(cur.year).slice(-2);
+    const repBrandLink = document.getElementById("rep-brand-link");
+    if (repBrandLink) repBrandLink.title = t("在 GitHub 给 Recall 点 Star", "Star samzong/Recall on GitHub");
     document.getElementById("rep-lang-btn").textContent = state.lang === "zh" ? "EN" : "中文";
     document.getElementById("rep-theme-btn").textContent = isDark ? t("亮色", "Light") : t("暗色", "Dark");
     document.getElementById("rep-share-btn").textContent = t("分享到 X", "Share to X");
