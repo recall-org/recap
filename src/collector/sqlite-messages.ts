@@ -179,7 +179,7 @@ export function extractSqliteMessages(
                m.seq * 2 + (
                  CASE
                    WHEN substr(ltrim(m.content), 1, 1) = '['
-                     AND instr(substr(ltrim(m.content), 1, 48), '] ') > 1
+                     AND instr(substr(ltrim(m.content), 1, 50), '] {') > 1
                    THEN 1
                    ELSE 0
                  END

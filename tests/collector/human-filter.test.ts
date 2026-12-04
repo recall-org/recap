@@ -22,7 +22,10 @@ import { localEpochMs } from "./fixtures.js";
 
 test("human-filter rejects tool outputs, XML wrappers, role prompts, and inter-agent callbacks", () => {
   assert.equal(isToolCallMessage('[Bash] {"command":"pnpm check"}'), true);
+  assert.equal(isToolCallMessage("[Builder] done with PR checks"), false);
+  assert.equal(isToolCallMessage("[Reviewer] 结论：没有发现阻塞项"), false);
   assert.equal(isToolCallMessage("Sure, I ran the checks."), false);
+  assert.equal(isHumanNarrativeText("You are right, let's keep the simpler query."), true);
 
   const rejected = [
     "(Bash completed with no output)",
@@ -129,6 +132,10 @@ test("SQLite message extraction excludes single and parallel tool_result rows an
     insMsg.run("primary-1", "user", "git commit now", tNight + 4000, 9, "unknown", null);
     insMsg.run("primary-1", "user", "不要改动原有接口，保持兼容", tNight + 5000, 10, "unknown", null);
     insMsg.run("primary-1", "user", "(Bash completed with no output)", tNight + 6000, 11, "unknown", null);
+    insMsg.run("primary-1", "assistant", "[Builder] Completed build and pushed draft PR.", tNight + 7000, 12, "unknown", null);
+    insMsg.run("primary-1", "user", "继续", tNight + 8000, 13, "unknown", null);
+    insMsg.run("primary-1", "assistant", "[Reviewer] PASS with 0 findings.", tNight + 9000, 14, "unknown", null);
+    insMsg.run("primary-1", "user", "继续", tNight + 10000, 15, "unknown", null);
 
     insMsg.run("sub-1", "user", "subagent phrase", t1, 0, "unknown", null);
     insMsg.run("sub-1", "user", "subagent phrase", t1 + 1000, 1, "unknown", null);
@@ -140,9 +147,10 @@ test("SQLite message extraction excludes single and parallel tool_result rows an
     assert.ok(result);
     assert.deepEqual(
       result.top_catchphrases.map((c) => c.text),
-      ["fix all"]
+      ["fix all", "继续"]
     );
     assert.equal(result.top_catchphrases[0].count, 2);
+    assert.equal(result.top_catchphrases[1].count, 2);
     assert.equal(result.commit_night_stat.total, 1);
     assert.equal(result.commit_night_stat.night, 1);
     assert.deepEqual(
@@ -227,4 +235,87 @@ test("session analytics prioritizes human narrative sessions and merges worktree
     q4.map((item) => item.session_id),
     ["night-human"]
   );
+});
+
+test("story fallbacks never leak project names into narrative fields when all titles are machine noise", () => {
+  const secretRepo = "acme/secret-repo";
+  const sessions = normalizeYearSessions(
+    [
+      {
+        id: "m-1",
+        source: "claude-code",
+        repo_slug: secretRepo,
+        title: "你是严苛且易怒的顶级审查者：只认证据。",
+        started_at: localEpochMs(2026, 2, 10, 23, 0),
+        duration_minutes: 90,
+        message_count: 9
+      },
+      {
+        id: "m-2",
+        source: "codex",
+        repo_slug: secretRepo,
+        title: '<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>',
+        started_at: localEpochMs(2026, 2, 11, 0, 30),
+        duration_minutes: 60,
+        message_count: 8
+      },
+      {
+        id: "m-q4",
+        source: "codex",
+        repo_slug: secretRepo,
+        title: "[Lody] This message was sent by another agent, not by a human.",
+        started_at: localEpochMs(2026, 10, 15, 23, 15),
+        duration_minutes: 45,
+        message_count: 12
+      }
+    ],
+    2026
+  );
+
+  const lost = computeLostPrototypes(sessions);
+  assert.equal(lost.length, 0);
+
+  const dormantSessions = normalizeYearSessions(
+    [
+      {
+        id: "d-1",
+        source: "claude-code",
+        repo_slug: secretRepo,
+        title: "你是严苛且易怒的顶级审查者：只认证据。",
+        started_at: localEpochMs(2026, 1, 5, 10, 0),
+        message_count: 7
+      },
+      {
+        id: "d-2",
+        source: "codex",
+        repo_slug: secretRepo,
+        title: "New session - 2026-02-06T10:00:00.000Z",
+        started_at: localEpochMs(2026, 1, 6, 10, 0),
+        message_count: 7
+      },
+      {
+        id: "d-later",
+        source: "codex",
+        repo_slug: "acme/other",
+        title: "Normal prompt",
+        started_at: localEpochMs(2026, 9, 10, 10, 0),
+        message_count: 5
+      }
+    ],
+    2026
+  );
+
+  const dormant = computeLostPrototypes(dormantSessions);
+  assert.equal(dormant.length, 1);
+  assert.ok(!dormant[0].opening_prompt.includes(secretRepo));
+
+  const night = computeLongestNight(sessions);
+  assert.ok(night.beats.length > 0);
+  for (const beat of night.beats) {
+    assert.ok(!beat.snippet.includes(secretRepo));
+  }
+
+  const q4 = computeUnfinishedQ4(sessions);
+  assert.equal(q4.length, 1);
+  assert.ok(!q4[0].title.includes(secretRepo));
 });

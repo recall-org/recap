@@ -1,4 +1,4 @@
-const TOOL_CALL_PREFIX_PATTERN = /^\[[A-Za-z][A-Za-z0-9_.:-]{0,38}\]\s+/;
+const TOOL_CALL_PREFIX_PATTERN = /^\[[A-Za-z][A-Za-z0-9_.:-]{0,38}\]\s+\{/;
 
 const SYSTEM_TAG_PATTERN = /^<[a-z][a-z0-9_-]{2,}(?:\s[^>]*)?>/i;
 
@@ -9,7 +9,7 @@ const DELEGATION_CALLBACK_PATTERN =
   /^(?:\[[A-Za-z][A-Za-z0-9_-]{1,20}\]\s+This message was sent by another agent\b|Review the completed results according to the current conversation request\b|The results returned by delegated work follow\b|Completed asynchronous work\b|You generate titles for coding sessions\b|All \d+\/\d+ CI checks on PR #\d+\b|续接：|接续第\s*\d+\s*轮|你上一回合在提交\s+[0-9a-f]{6,})/i;
 
 const AGENT_ROLE_PROMPT_PATTERN =
-  /^(?:你是[^。！？\n]{2,56}(?:[：:]|，(?:是本会话的主持者|担任|承担|专门负责|负责))|你是\s*PR\s*\/\s*Design\s*Doc|负责已明确授权的复杂实现与验证|You are (?:an? |the )?(?:senior |expert |strict |principal |staff |top |autonomous |dedicated )?[A-Za-z][^.!?\n]{2,70}(?:\.|,|：|:))/i;
+  /^(?:你是[^。！？\n]{2,56}(?:[：:]|，(?:是本会话的主持者|担任|承担|专门负责|负责))|你是\s*PR\s*\/\s*Design\s*Doc|负责已明确授权的复杂实现与验证|You are (?:an? |the )(?:senior |expert |strict |principal |staff |top |autonomous |dedicated )?[A-Za-z][^.!?\n]{2,70}(?:\.|,|：|:))/i;
 
 const JSON_PAYLOAD_PATTERN = /^(?:\{\s*"[^"]+"\s*:|\[\s*[\{"\d])/;
 

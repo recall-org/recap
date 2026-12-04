@@ -74,9 +74,7 @@ function selectUpToSixBeats(cluster: NormalizedSession[]): NightBeat[] {
     }
   }
   return picked.map((session) => {
-    const fallbackLabel = session.project
-      ? `${session.project} · ${session.messageCount} msgs`
-      : `${session.source} · ${session.messageCount} msgs`;
+    const fallbackLabel = `${session.source} · ${session.messageCount} msgs`;
     const rawSnippet = isHumanNarrativeText(session.title) ? session.title : fallbackLabel;
     return {
       time: session.time,
@@ -267,7 +265,7 @@ export function computeLostPrototypes(sessions: NormalizedSession[]): LostProtot
     const openingSession = list.find(isHumanNarrativeSession) ?? list.find(isHumanSession) ?? first;
     const openingText = isHumanNarrativeText(openingSession.title)
       ? openingSession.title
-      : project;
+      : `${openingSession.source} · ${openingSession.messageCount} msgs`;
     results.push({
       project,
       date_range: first.date === last.date ? first.date : `${first.date} .. ${last.date}`,
@@ -319,7 +317,9 @@ export function computeUnfinishedQ4(sessions: NormalizedSession[]): UnfinishedTh
       date: session.date,
       source: session.source,
       title: truncateScrubbed(
-        isHumanNarrativeText(session.title) ? session.title : session.project || "Untitled session",
+        isHumanNarrativeText(session.title)
+          ? session.title
+          : `${session.source} · ${session.messageCount} msgs`,
         140
       ),
       messages: session.messageCount,
