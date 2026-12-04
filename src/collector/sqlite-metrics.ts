@@ -37,7 +37,7 @@ export interface SqliteMetricsResult {
 
 const IGNORED_FILE_SEGMENTS = ["node_modules/", ".git/", "dist/", "build/", "tmp/"];
 
-function cleanRepoName(repoSlug: unknown, repoName: unknown, directory: unknown): string {
+function cleanRepoName(repoSlug: unknown, repoName: unknown): string {
   const slug = typeof repoSlug === "string" ? repoSlug.trim() : "";
   if (slug.length > 0) {
     return scrubSecrets(sanitizeFilePath(slug));
@@ -45,11 +45,6 @@ function cleanRepoName(repoSlug: unknown, repoName: unknown, directory: unknown)
   const name = typeof repoName === "string" ? repoName.trim() : "";
   if (name.length > 0) {
     return scrubSecrets(sanitizeFilePath(name));
-  }
-  const dir = typeof directory === "string" ? sanitizeFilePath(directory) : "";
-  if (dir.length > 0) {
-    const parts = dir.split("/").filter((seg) => seg.length > 0);
-    return parts.length > 0 ? parts[parts.length - 1] : "";
   }
   return "";
 }
@@ -169,7 +164,7 @@ export function extractSqliteMetrics(
         }
         const sessionId = typeof row.session_id === "string" ? row.session_id : "";
         const agent = typeof row.agent_source === "string" ? row.agent_source.trim() : "";
-        const repo = cleanRepoName(row.repo_slug, row.repo_name, row.directory);
+        const repo = cleanRepoName(row.repo_slug, row.repo_name);
 
         let bucket = fileBuckets.get(sanitized);
         if (!bucket) {

@@ -25,6 +25,7 @@ export interface SqliteEnrichmentResult {
   operator_corrections: OperatorCorrection[];
   hardest_file: HardestFile | null;
   prompt_compression: PromptCompression[];
+  repeated_template_prefixes?: string[];
   core_skills: number;
   occasional_skills: number;
   parent_links: number | null;
@@ -188,6 +189,7 @@ export async function enrichFromSqlite(
       operator_corrections: msgResult.operator_corrections,
       hardest_file: metricsResult.hardest_file,
       prompt_compression: msgResult.prompt_compression,
+      repeated_template_prefixes: msgResult.repeated_template_prefixes,
       core_skills: metricsResult.core_skills,
       occasional_skills: metricsResult.occasional_skills,
       parent_links: metricsResult.parent_links,

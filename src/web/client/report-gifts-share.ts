@@ -25,7 +25,7 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
                 ? lostAll.map((lpItem, i) => (
                     '<div class="gift-item" style="align-items:flex-start;">' +
                       '<div class="gift-info">' +
-                        '<span class="gift-name">' + esc(lpItem.project) + "</span>" +
+                        '<span class="gift-name">' + (state.revealProject ? esc(lpItem.project) : "██████") + "</span>" +
                         '<span class="gift-sub">' + esc(lpItem.date_range) + " · " + t("沉睡 " + lpItem.days_dormant + " 天", lpItem.days_dormant + "d dormant") + " · " + lpItem.sessions + " " + t("会话", "sess") + " · " + lpItem.messages.toLocaleString() + " " + t("消息", "msgs") + "</span>" +
                         '<span class="gift-sub" style="margin-top:3px; color:var(--ink-soft);">“' + esc(clip(lpItem.opening_prompt, 72)) + "”</span>" +
                       "</div>" +

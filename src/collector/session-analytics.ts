@@ -1,15 +1,14 @@
-import path from "node:path";
-
 import type {
-  LongestNight,
-  LostPrototype,
-  NightBeat,
   PromptCompression,
   PromptEcho,
   QuarterlyMix,
-  RepoStat,
-  UnfinishedThread
+  RepoStat
 } from "../contracts/payload.js";
+import {
+  collectRepeatedTemplatePrefixes,
+  isHumanNarrativeText,
+  isToolCallMessage
+} from "./human-filter.js";
 import {
   type SourceAggregateInput,
   normalizeRawTokens,
@@ -26,6 +25,7 @@ import { sanitizeFilePath, scrubSecrets, truncateScrubbed } from "./scrub.js";
 
 export interface NormalizedSession {
   id: string;
+  conversationKey: string;
   source: string;
   title: string;
   project: string;
@@ -39,15 +39,34 @@ export interface NormalizedSession {
   hostIds: string[];
   parentCount: number;
   threadRole: string;
+  entrypoint: string;
 }
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
-const MS_PER_DAY = 86_400_000;
-const SYSTEM_BOILERPLATE_PATTERN =
-  /^<(?:system-reminder|environment_context|user_instructions|command-name|local-command-caveat)\b/i;
-const OPEN_THREAD_PATTERN =
-  /(?:\b(?:wip|todo|fix|draft|investigate|debug|unfinished|pending|blocked|follow[- ]?up)\b|待办|未完成|继续|排查)/i;
+
+export function buildSessionTemplatePrefixes(sessions: NormalizedSession[]): Set<string> {
+  return collectRepeatedTemplatePrefixes(
+    sessions.map((session) => ({
+      conversationKey: session.conversationKey,
+      text: scrubSecrets(session.title)
+    }))
+  );
+}
+
+export function isHumanSession(session: NormalizedSession): boolean {
+  return session.threadRole !== "subagent";
+}
+
+export function isHumanNarrativeSession(
+  session: NormalizedSession,
+  repeatedPrefixes?: ReadonlySet<string>
+): boolean {
+  return (
+    isHumanSession(session) &&
+    isHumanNarrativeText(scrubSecrets(session.title), repeatedPrefixes)
+  );
+}
 
 function formatLocalDate(ms: number): string {
   const d = new Date(ms);
@@ -64,42 +83,14 @@ function formatLocalTime(ms: number): string {
   return `${h}:${m}`;
 }
 
-function formatDurationLabel(minutes: number): string {
-  if (minutes <= 0) {
-    return "";
-  }
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours === 0) {
-    return `${mins}m`;
-  }
-  if (mins === 0) {
-    return `${hours}h`;
-  }
-  return `${hours}h ${mins}m`;
-}
-
 function resolveSessionProject(record: RecallSessionRecord): string {
-  const candidates = [record.repo_slug, record.repo_name, record.project];
+  const candidates = [record.repo_slug, record.repo_name];
   for (const candidate of candidates) {
     if (typeof candidate === "string" && candidate.trim().length > 0) {
-      const cleaned = sanitizeFilePath(candidate);
-      if (cleaned.length > 0) {
+      const cleaned = scrubSecrets(sanitizeFilePath(candidate)).replace(/^\/+|\/+$/g, "");
+      if (cleaned.length > 0 && cleaned !== "." && cleaned.toLowerCase() !== "unknown") {
         return cleaned;
       }
-    }
-  }
-  const dirCandidate =
-    record.directory ??
-    (Array.isArray(record.locations)
-      ? record.locations.find((loc) => typeof loc.directory === "string" && loc.directory.trim().length > 0)
-          ?.directory
-      : undefined);
-  if (typeof dirCandidate === "string" && dirCandidate.trim().length > 0) {
-    const cleaned = sanitizeFilePath(dirCandidate);
-    const base = path.posix.basename(cleaned);
-    if (base.length > 0 && base !== "." && base !== "/") {
-      return base;
     }
   }
   return "";
@@ -113,6 +104,30 @@ function resolveSessionText(record: RecallSessionRecord): string {
     }
   }
   return "";
+}
+
+function resolveConversationKey(
+  record: RecallSessionRecord,
+  id: string,
+  source: string
+): string {
+  if (Array.isArray(record.topology?.parents)) {
+    const lineageParent = record.topology.parents.find((parent) => {
+      const rel = typeof parent.relation === "string" ? parent.relation.trim().toLowerCase() : "";
+      return (
+        (rel === "fork" || rel === "resume") &&
+        typeof parent.source === "string" &&
+        parent.source.trim().length > 0 &&
+        typeof parent.source_id === "string" &&
+        parent.source_id.trim().length > 0
+      );
+    });
+    if (lineageParent) {
+      return `${lineageParent.source!.trim()}:${lineageParent.source_id!.trim()}`;
+    }
+  }
+  const sourceId = typeof record.source_id === "string" ? record.source_id.trim() : "";
+  return sourceId.length > 0 ? `${source}:${sourceId}` : `${source}:${id}`;
 }
 
 export function normalizeYearSessions(records: RecallSessionRecord[], year: number): NormalizedSession[] {
@@ -161,6 +176,8 @@ export function normalizeYearSessions(records: RecallSessionRecord[], year: numb
       typeof record.topology?.thread_role === "string"
         ? record.topology.thread_role.trim().toLowerCase()
         : "";
+    const entrypoint =
+      typeof record.entrypoint === "string" ? record.entrypoint.trim().toLowerCase() : "";
     const source =
       typeof record.source === "string" && record.source.trim().length > 0
         ? record.source.trim()
@@ -168,6 +185,7 @@ export function normalizeYearSessions(records: RecallSessionRecord[], year: numb
 
     result.push({
       id,
+      conversationKey: resolveConversationKey(record, id, source),
       source,
       title: resolveSessionText(record),
       project: resolveSessionProject(record),
@@ -180,7 +198,8 @@ export function normalizeYearSessions(records: RecallSessionRecord[], year: numb
       messageCount,
       hostIds: Array.from(hostIds),
       parentCount,
-      threadRole
+      threadRole,
+      entrypoint
     });
   }
 
@@ -188,25 +207,58 @@ export function normalizeYearSessions(records: RecallSessionRecord[], year: numb
   return result;
 }
 
-function pickUserPromptFromMessages(messages: RecallSessionMessage[] | undefined): string {
+function pickUserPromptFromMessages(
+  messages: RecallSessionMessage[] | undefined,
+  repeatedPrefixes?: ReadonlySet<string>
+): string {
   if (!Array.isArray(messages) || messages.length === 0) {
     return "";
   }
-  const userMessages = messages
-    .filter((msg) => msg.role === "user" && typeof msg.content === "string")
-    .map((msg) => msg.content!.replace(/\s+/g, " ").trim())
-    .filter((text) => text.length > 0);
-  if (userMessages.length === 0) {
-    return "";
+  const nonToolUserMessages: string[] = [];
+  let afterToolCall = false;
+  for (const msg of messages) {
+    const content = typeof msg.content === "string" ? msg.content : "";
+    if (msg.role === "assistant") {
+      afterToolCall = isToolCallMessage(content);
+      continue;
+    }
+    if (msg.role !== "user") {
+      continue;
+    }
+    if (afterToolCall) {
+      continue;
+    }
+    const origin = typeof msg.origin === "string" ? msg.origin.trim().toLowerCase() : "";
+    if (origin === "context" || origin === "automation" || origin === "tool" || origin === "system") {
+      continue;
+    }
+    const sourceKind = typeof msg.source_kind === "string" ? msg.source_kind.trim().toLowerCase() : "";
+    if (
+      sourceKind === "tool_result" ||
+      sourceKind === "tool" ||
+      sourceKind === "system" ||
+      sourceKind === "context" ||
+      sourceKind === "automation"
+    ) {
+      continue;
+    }
+    const collapsed = content.replace(/\s+/g, " ").trim();
+    if (collapsed.length === 0) {
+      continue;
+    }
+    if (isHumanNarrativeText(scrubSecrets(collapsed), repeatedPrefixes)) {
+      return collapsed;
+    }
+    nonToolUserMessages.push(collapsed);
   }
-  const substantive = userMessages.find((text) => !SYSTEM_BOILERPLATE_PATTERN.test(text));
-  return substantive ?? userMessages[0];
+  return nonToolUserMessages[0] ?? "";
 }
 
 export async function resolvePromptEcho(
   session: NormalizedSession | undefined,
   recallBin: string | undefined,
-  cache: Map<string, string>
+  cache: Map<string, string>,
+  repeatedPrefixes?: ReadonlySet<string>
 ): Promise<PromptEcho> {
   if (!session) {
     return { date: "", time: "", source: "", text: "", session_id: "", project: "" };
@@ -215,7 +267,7 @@ export async function resolvePromptEcho(
   if (rawPrompt === undefined) {
     try {
       const shown = await runRecallSessionShow(session.id, { recallBin, maxChars: 2000 });
-      const extracted = pickUserPromptFromMessages(shown.messages);
+      const extracted = pickUserPromptFromMessages(shown.messages, repeatedPrefixes);
       rawPrompt = extracted.length > 0 ? extracted : session.title;
     } catch {
       rawPrompt = session.title;
@@ -245,9 +297,16 @@ function computeMedian(values: number[]): number {
   return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-export function computeFallbackPromptCompression(sessions: NormalizedSession[]): PromptCompression[] {
+export function computeFallbackPromptCompression(
+  sessions: NormalizedSession[],
+  repeatedPrefixes?: ReadonlySet<string>
+): PromptCompression[] {
+  const prefixes = repeatedPrefixes ?? buildSessionTemplatePrefixes(sessions);
   const buckets: number[][] = [[], [], [], []];
   for (const session of sessions) {
+    if (!isHumanNarrativeSession(session, prefixes)) {
+      continue;
+    }
     const cleaned = scrubSecrets(session.title).replace(/\s+/g, " ").trim();
     if (cleaned.length > 0) {
       buckets[Math.floor(session.monthIndex / 3)].push(cleaned.length);
@@ -308,254 +367,6 @@ export function computeTopRepos(sessions: NormalizedSession[]): RepoStat[] {
     }))
     .sort((a, b) => b.sessions - a.sessions || b.agents - a.agents || a.repo.localeCompare(b.repo))
     .slice(0, 10);
-}
-
-function getCodingNightKey(ms: number): string {
-  const d = new Date(ms);
-  if (d.getHours() < 6) {
-    const prev = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
-    return formatLocalDate(prev.getTime());
-  }
-  return formatLocalDate(ms);
-}
-
-function selectUpToSixBeats(cluster: NormalizedSession[]): NightBeat[] {
-  const picked: NormalizedSession[] = [];
-  if (cluster.length <= 6) {
-    picked.push(...cluster);
-  } else {
-    const lastIdx = cluster.length - 1;
-    const indices = new Set<number>();
-    for (let i = 0; i < 6; i += 1) {
-      indices.add(Math.round((i * lastIdx) / 5));
-    }
-    for (const idx of Array.from(indices).sort((a, b) => a - b)) {
-      picked.push(cluster[idx]);
-    }
-  }
-  return picked.map((session) => ({
-    time: session.time,
-    source: session.source,
-    snippet: truncateScrubbed(session.title || session.project || "Late-night session", 120),
-    events: session.messageCount,
-    session_id: session.id
-  }));
-}
-
-export function computeLongestNight(sessions: NormalizedSession[]): LongestNight {
-  const empty: LongestNight = {
-    date: "",
-    window: "",
-    duration_label: "",
-    duration_min: 0,
-    project: "",
-    agents: [],
-    sessions: 0,
-    messages: 0,
-    beats: []
-  };
-
-  const lateSessions = sessions.filter((s) => s.hour >= 22 || s.hour < 6);
-  if (lateSessions.length === 0) {
-    return empty;
-  }
-
-  const byNight = new Map<string, NormalizedSession[]>();
-  for (const session of lateSessions) {
-    const key = getCodingNightKey(session.startedAtMs);
-    const list = byNight.get(key) ?? [];
-    list.push(session);
-    byNight.set(key, list);
-  }
-
-  interface NightCandidate {
-    nightDate: string;
-    startMs: number;
-    endMs: number;
-    durationMin: number;
-    sessions: NormalizedSession[];
-    totalMessages: number;
-  }
-
-  let best: NightCandidate | null = null;
-
-  for (const [nightDate, nightSessions] of byNight.entries()) {
-    nightSessions.sort((a, b) => a.startedAtMs - b.startedAtMs || a.id.localeCompare(b.id));
-    const [ny, nm, nd] = nightDate.split("-").map(Number);
-    const morningCapMs = new Date(ny, nm - 1, nd + 1, 7, 0, 0, 0).getTime();
-
-    const clusters: NormalizedSession[][] = [];
-    let currentCluster: NormalizedSession[] = [];
-    let currentEndMs = 0;
-
-    for (const session of nightSessions) {
-      const cappedEnd = Math.min(session.endAtMs, morningCapMs);
-      const effectiveEnd = Math.max(session.startedAtMs + MS_PER_MINUTE, cappedEnd);
-      if (currentCluster.length === 0) {
-        currentCluster = [session];
-        currentEndMs = effectiveEnd;
-      } else if (session.startedAtMs - currentEndMs <= 2 * MS_PER_HOUR) {
-        currentCluster.push(session);
-        if (effectiveEnd > currentEndMs) {
-          currentEndMs = effectiveEnd;
-        }
-      } else {
-        clusters.push(currentCluster);
-        currentCluster = [session];
-        currentEndMs = effectiveEnd;
-      }
-    }
-    if (currentCluster.length > 0) {
-      clusters.push(currentCluster);
-    }
-
-    for (const cluster of clusters) {
-      const startMs = cluster[0].startedAtMs;
-      let endMs = startMs + MS_PER_MINUTE;
-      let totalMessages = 0;
-      for (const s of cluster) {
-        totalMessages += s.messageCount;
-        const capped = Math.min(s.endAtMs, morningCapMs);
-        if (capped > endMs) {
-          endMs = capped;
-        }
-      }
-      const durationMin = Math.max(1, Math.round((endMs - startMs) / MS_PER_MINUTE));
-      const candidate: NightCandidate = {
-        nightDate,
-        startMs,
-        endMs,
-        durationMin,
-        sessions: cluster,
-        totalMessages
-      };
-      if (
-        !best ||
-        candidate.durationMin > best.durationMin ||
-        (candidate.durationMin === best.durationMin &&
-          candidate.sessions.length > best.sessions.length) ||
-        (candidate.durationMin === best.durationMin &&
-          candidate.sessions.length === best.sessions.length &&
-          candidate.totalMessages > best.totalMessages)
-      ) {
-        best = candidate;
-      }
-    }
-  }
-
-  if (!best) {
-    return empty;
-  }
-
-  const projectCounts = new Map<string, number>();
-  const agentSet = new Set<string>();
-  for (const s of best.sessions) {
-    agentSet.add(s.source);
-    if (s.project.length > 0) {
-      projectCounts.set(s.project, (projectCounts.get(s.project) ?? 0) + 1);
-    }
-  }
-  let topProject = "";
-  let topProjectCount = -1;
-  for (const [proj, count] of projectCounts.entries()) {
-    if (count > topProjectCount || (count === topProjectCount && proj.localeCompare(topProject) < 0)) {
-      topProject = proj;
-      topProjectCount = count;
-    }
-  }
-
-  return {
-    date: formatLocalDate(best.startMs),
-    window: `${formatLocalTime(best.startMs)}–${formatLocalTime(best.endMs)}`,
-    duration_label: formatDurationLabel(best.durationMin),
-    duration_min: best.durationMin,
-    project: topProject,
-    agents: Array.from(agentSet).sort(),
-    sessions: best.sessions.length,
-    messages: best.totalMessages,
-    beats: selectUpToSixBeats(best.sessions)
-  };
-}
-
-export function computeLostPrototypes(sessions: NormalizedSession[]): LostPrototype[] {
-  if (sessions.length === 0) {
-    return [];
-  }
-  const latestMs = sessions[sessions.length - 1].startedAtMs;
-  const byProject = new Map<string, NormalizedSession[]>();
-  for (const session of sessions) {
-    const project = session.project.trim();
-    if (project.length === 0 || project.toLowerCase() === "unknown") {
-      continue;
-    }
-    const list = byProject.get(project) ?? [];
-    list.push(session);
-    byProject.set(project, list);
-  }
-
-  const results: LostPrototype[] = [];
-  for (const [project, list] of byProject.entries()) {
-    if (list.length < 2) {
-      continue;
-    }
-    const totalMessages = list.reduce((sum, s) => sum + s.messageCount, 0);
-    if (totalMessages < 10) {
-      continue;
-    }
-    const first = list[0];
-    const last = list[list.length - 1];
-    const daysDormant = Math.floor((latestMs - last.startedAtMs) / MS_PER_DAY);
-    if (daysDormant < 30) {
-      continue;
-    }
-    const sources = Array.from(new Set(list.map((s) => s.source))).sort();
-    results.push({
-      project,
-      date_range: first.date === last.date ? first.date : `${first.date} .. ${last.date}`,
-      days_dormant: daysDormant,
-      sessions: list.length,
-      messages: totalMessages,
-      sources,
-      opening_prompt: truncateScrubbed(first.title || project, 160),
-      last_session_id: last.id
-    });
-  }
-
-  return results
-    .sort(
-      (a, b) =>
-        b.sessions - a.sessions ||
-        b.messages - a.messages ||
-        b.days_dormant - a.days_dormant ||
-        a.project.localeCompare(b.project)
-    )
-    .slice(0, 6);
-}
-
-export function computeUnfinishedQ4(sessions: NormalizedSession[]): UnfinishedThread[] {
-  const q4 = sessions.filter((s) => s.monthIndex >= 9);
-  if (q4.length === 0) {
-    return [];
-  }
-  const candidates = q4.filter((s) => s.messageCount >= 4 || OPEN_THREAD_PATTERN.test(s.title));
-  const pool = candidates.length > 0 ? candidates : q4;
-
-  return [...pool]
-    .sort(
-      (a, b) =>
-        b.messageCount - a.messageCount ||
-        b.startedAtMs - a.startedAtMs ||
-        a.id.localeCompare(b.id)
-    )
-    .slice(0, 6)
-    .map((session) => ({
-      project: session.project,
-      date: session.date,
-      source: session.source,
-      title: truncateScrubbed(session.title || session.project || "Untitled session", 140),
-      messages: session.messageCount,
-      session_id: session.id
-    }));
 }
 
 export function mergeTopSources(

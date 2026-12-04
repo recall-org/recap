@@ -119,9 +119,10 @@ export const CLIENT_REPORT_RENDER = String.raw`  function renderReport() {
     main.querySelectorAll("[data-rrevive]").forEach(btn => {
       btn.addEventListener("click", () => {
         const lpItem = lostAll[Number(btn.dataset.rrevive)];
+        const label = state.revealProject ? lpItem.project : t("该沉睡原型", "dormant prototype");
         copyText(
           "recall session handoff --id " + lpItem.last_session_id + " --to " + state.handoffCli,
-          t("已复制 " + lpItem.project + " 的 handoff 命令", "Copied handoff command for " + lpItem.project)
+          t("已复制 " + label + " 的 handoff 命令", "Copied handoff command for " + label)
         );
       });
     });

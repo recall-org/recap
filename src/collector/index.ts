@@ -33,16 +33,21 @@ import {
 } from "./recall-cli.js";
 import { sanitizeFilePath, scrubSecrets, truncateScrubbed } from "./scrub.js";
 import {
+  buildSessionTemplatePrefixes,
   computeFallbackPromptCompression,
-  computeLongestNight,
-  computeLostPrototypes,
   computeQuarterlyMix,
   computeTopRepos,
-  computeUnfinishedQ4,
+  isHumanNarrativeSession,
+  isHumanSession,
   mergeTopSources,
   normalizeYearSessions,
   resolvePromptEcho
 } from "./session-analytics.js";
+import {
+  computeLongestNight,
+  computeLostPrototypes,
+  computeUnfinishedQ4
+} from "./session-stories.js";
 import {
   type SqliteEnrichmentResult,
   discoverRecallDbPath,
@@ -130,24 +135,38 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
   const label = scrubSecrets(options?.label?.trim() || "local");
   const usageBaseline = usageJsonToPersonaData(usageJson, { year, label });
   const yearSessions = normalizeYearSessions(allSessions, year);
+  const repeatedTitlePrefixes = buildSessionTemplatePrefixes(yearSessions);
+  if (sqliteData?.repeated_template_prefixes) {
+    for (const prefix of sqliteData.repeated_template_prefixes) {
+      repeatedTitlePrefixes.add(prefix);
+    }
+  }
 
   const primaryCandidates = (() => {
-    const withMessages = yearSessions.filter(
-      (s) => s.threadRole !== "subagent" && s.messageCount > 0
+    const narrativeWithMessages = yearSessions.filter(
+      (s) => isHumanNarrativeSession(s, repeatedTitlePrefixes) && s.messageCount > 0
     );
+    if (narrativeWithMessages.length > 0) {
+      return narrativeWithMessages;
+    }
+    const narrative = yearSessions.filter((s) => isHumanNarrativeSession(s, repeatedTitlePrefixes));
+    if (narrative.length > 0) {
+      return narrative;
+    }
+    const withMessages = yearSessions.filter((s) => isHumanSession(s) && s.messageCount > 0);
     if (withMessages.length > 0) {
       return withMessages;
     }
-    const nonSubagent = yearSessions.filter((s) => s.threadRole !== "subagent");
-    return nonSubagent.length > 0 ? nonSubagent : yearSessions;
+    const human = yearSessions.filter(isHumanSession);
+    return human.length > 0 ? human : yearSessions;
   })();
 
   const earliestSession = primaryCandidates[0];
   const latestSession = primaryCandidates[primaryCandidates.length - 1];
   const promptCache = new Map<string, string>();
   const [first_prompt, latest_prompt] = await Promise.all([
-    resolvePromptEcho(earliestSession, recallBin, promptCache),
-    resolvePromptEcho(latestSession, recallBin, promptCache)
+    resolvePromptEcho(earliestSession, recallBin, promptCache, repeatedTitlePrefixes),
+    resolvePromptEcho(latestSession, recallBin, promptCache, repeatedTitlePrefixes)
   ]);
 
   const hourly_sessions = Array<number>(24).fill(0);
@@ -275,7 +294,7 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
     sqliteData !== null && sqliteData.prompt_compression.some((q) => q.samples > 0);
   const prompt_compression = hasSqlitePromptCompression
     ? sqliteData!.prompt_compression
-    : computeFallbackPromptCompression(yearSessions);
+    : computeFallbackPromptCompression(yearSessions, repeatedTitlePrefixes);
 
   const emptyHardestFile: HardestFile = {
     repo: "",
@@ -319,10 +338,10 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
     prompt_compression,
     top_catchphrases: sqliteData?.top_catchphrases ?? [],
     night_catchphrases: sqliteData?.night_catchphrases ?? [],
-    longest_night: computeLongestNight(yearSessions),
-    lost_prototypes: computeLostPrototypes(yearSessions),
+    longest_night: computeLongestNight(yearSessions, repeatedTitlePrefixes),
+    lost_prototypes: computeLostPrototypes(yearSessions, repeatedTitlePrefixes),
     operator_corrections: sqliteData?.operator_corrections ?? [],
-    unfinished_q4: computeUnfinishedQ4(yearSessions),
+    unfinished_q4: computeUnfinishedQ4(yearSessions, repeatedTitlePrefixes),
     hardest_file: sqliteData?.hardest_file ?? emptyHardestFile,
     monthly_sessions: effectiveMonthlySessions,
     monthly_tokens: usageBaseline.monthly_tokens,
