@@ -32,7 +32,7 @@ export const CLIENT_DECK_SLIDES_C = String.raw`  function renderRecapSlideC(cur,
             lost.map((lp, i) => (
               '<div class="gift-item">' +
                 '<div class="gift-info">' +
-                  '<span class="gift-name">' + esc(clip(lp.project, 22)) + "</span>" +
+                  '<span class="gift-name">' + (state.revealProject ? esc(clip(lp.project, 22)) : "██████") + "</span>" +
                   '<span class="gift-sub">' + t("沉睡 " + lp.days_dormant + " 天 · " + lp.messages.toLocaleString() + " 条消息", lp.days_dormant + "d dormant · " + lp.messages.toLocaleString() + " msgs") + "</span>" +
                 "</div>" +
                 '<button type="button" class="tap-btn is-primary" data-resurrect="' + i + '">' + t("复活 ↗", "Revive ↗") + "</button>" +
@@ -51,9 +51,10 @@ export const CLIENT_DECK_SLIDES_C = String.raw`  function renderRecapSlideC(cur,
       vp.querySelectorAll("[data-resurrect]").forEach(btn => {
         btn.addEventListener("click", () => {
           const lp = lost[Number(btn.dataset.resurrect)];
+          const label = state.revealProject ? lp.project : t("该沉睡原型", "dormant prototype");
           copyText(
             "recall session handoff --id " + lp.last_session_id + " --to " + state.handoffCli,
-            t("已复制 " + lp.project + " 的 handoff 命令", "Copied handoff command for " + lp.project)
+            t("已复制 " + label + " 的 handoff 命令", "Copied handoff command for " + label)
           );
         });
       });

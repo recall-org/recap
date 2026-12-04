@@ -5,6 +5,11 @@ import type {
   OperatorCorrection,
   PromptCompression
 } from "../contracts/payload.js";
+import {
+  isHumanCatchphrase,
+  isHumanCorrection,
+  isHumanNarrativeText
+} from "./human-filter.js";
 import { roundOneDecimal, toNonNegativeInt } from "./metrics.js";
 import { normalizeTimestampMs } from "./recall-cli.js";
 import { scrubSecrets, truncateScrubbed } from "./scrub.js";
@@ -40,8 +45,6 @@ const COMMIT_PROMPT_PATTERN =
   /(?:\bgit\s+commit\b|(?:^|\s)\/commit\b|\bcommit\b|提交代码|帮我提交|提交一下|打个\s*commit)/i;
 const CORRECTION_PATTERN =
   /(?:不要|别再|别用|别改|别加|不用|禁止|永远不要|改成|不是这样|不对|错了吧|停下|先别|\b(?:don't|do not|never|stop|instead|always|wrong|please don't|do not add|don't touch)\b)/i;
-const SYSTEM_NOISE_PATTERN =
-  /^<(?:system-reminder|environment_context|user_instructions|command-name|local-command-caveat)\b/i;
 const TRAILING_PUNCT_PATTERN = /[.!?。！？,，:：;；]+$/g;
 
 export function getTableColumns(db: SqliteDatabaseHandle, tableName: string): Set<string> {
@@ -136,22 +139,73 @@ export function extractSqliteMessages(
     };
   }
 
+  const sessionCols = getTableColumns(db, "sessions");
   const hasOrigin = msgCols.has("origin");
+  const hasSourceKind = msgCols.has("source_kind");
+  const hasThreadRole = sessionCols.has("thread_role");
+  const hasEntrypoint = sessionCols.has("entrypoint");
+
   const originFilter = hasOrigin
-    ? "AND (m.origin IS NULL OR m.origin NOT IN ('context', 'automation'))"
+    ? "AND (origin IS NULL OR origin NOT IN ('context', 'automation', 'tool', 'system'))"
     : "";
+  const sourceKindFilter = hasSourceKind
+    ? "AND (source_kind IS NULL OR source_kind NOT IN ('tool_result', 'tool', 'system', 'context', 'automation'))"
+    : "";
+  const threadRoleFilter = hasThreadRole
+    ? "AND (s.thread_role IS NULL OR s.thread_role != 'subagent')"
+    : "";
+  const entrypointFilter = hasEntrypoint
+    ? "AND (s.entrypoint IS NULL OR s.entrypoint != 'agent')"
+    : "";
+  const originSelect = hasOrigin ? "m.origin" : "NULL";
+  const sourceKindSelect = hasSourceKind ? "m.source_kind" : "NULL";
+
   const msgRows = db
     .prepare(
-      `SELECT m.session_id, substr(m.content, 1, 512) AS content, length(m.content) AS content_len,
-              m.timestamp, m.seq, s.source, s.started_at
-       FROM messages m
-       JOIN sessions s ON s.id = m.session_id
-       WHERE m.role = 'user'
+      `WITH ordered AS (
+         SELECT
+           m.session_id,
+           m.role,
+           CASE WHEN m.role = 'user' THEN substr(m.content, 1, 512) ELSE '' END AS content,
+           CASE WHEN m.role = 'user' THEN length(m.content) ELSE 0 END AS content_len,
+           m.timestamp,
+           m.seq,
+           ${originSelect} AS origin,
+           ${sourceKindSelect} AS source_kind,
+           s.source,
+           s.started_at,
+           MAX(
+             CASE WHEN m.role = 'assistant' THEN
+               m.seq * 2 + (
+                 CASE
+                   WHEN substr(ltrim(m.content), 1, 1) = '['
+                     AND instr(substr(ltrim(m.content), 1, 48), '] ') > 1
+                   THEN 1
+                   ELSE 0
+                 END
+               )
+             END
+           ) OVER (
+             PARTITION BY m.session_id
+             ORDER BY m.seq
+             ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+           ) AS last_asst_marker
+         FROM messages m
+         JOIN sessions s ON s.id = m.session_id
+         WHERE 1 = 1
+           ${threadRoleFilter}
+           ${entrypointFilter}
+           AND (
+             (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
+             OR (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
+           )
+       )
+       SELECT session_id, content, content_len, timestamp, seq, source, started_at
+       FROM ordered
+       WHERE role = 'user'
          ${originFilter}
-         AND (
-           (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
-           OR (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
-         )`
+         ${sourceKindFilter}
+         AND (last_asst_marker IS NULL OR (last_asst_marker % 2) = 0)`
     )
     .all(
       bounds.yearStartMs,
@@ -185,7 +239,7 @@ export function extractSqliteMessages(
   for (const row of msgRows) {
     const rawContent = typeof row.content === "string" ? row.content : "";
     const collapsedRaw = rawContent.replace(/\s+/g, " ").trim();
-    if (collapsedRaw.length === 0 || SYSTEM_NOISE_PATTERN.test(collapsedRaw)) {
+    if (!isHumanNarrativeText(collapsedRaw)) {
       continue;
     }
     const ts = normalizeTimestampMs(row.timestamp) ?? normalizeTimestampMs(row.started_at);
@@ -194,7 +248,7 @@ export function extractSqliteMessages(
     }
 
     const scrubbed = scrubSecrets(collapsedRaw).replace(/\s+/g, " ").trim();
-    if (scrubbed.length === 0) {
+    if (!isHumanNarrativeText(scrubbed)) {
       continue;
     }
 
@@ -217,7 +271,7 @@ export function extractSqliteMessages(
       }
     }
 
-    if (rawLen <= 512 && scrubbed.length >= 2 && scrubbed.length <= 40) {
+    if (rawLen <= 512 && isHumanCatchphrase(scrubbed)) {
       const key = normalizeCatchphraseKey(scrubbed);
       if (key.length >= 2) {
         let bucket = phraseBuckets.get(key);
@@ -239,12 +293,7 @@ export function extractSqliteMessages(
       }
     }
 
-    if (
-      rawLen <= 512 &&
-      scrubbed.length >= 8 &&
-      scrubbed.length <= 280 &&
-      CORRECTION_PATTERN.test(scrubbed)
-    ) {
+    if (rawLen <= 512 && isHumanCorrection(scrubbed) && CORRECTION_PATTERN.test(scrubbed)) {
       const corrKey = scrubbed.toLowerCase();
       if (!seenCorrectionKeys.has(corrKey)) {
         seenCorrectionKeys.add(corrKey);

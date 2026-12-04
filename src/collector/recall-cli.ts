@@ -85,6 +85,7 @@ export interface RecallSessionRecord {
   updated_at?: number | string | null;
   message_count?: number;
   duration_minutes?: number;
+  entrypoint?: string | null;
   locations?: RecallSessionLocation[];
   topology?: {
     parents?: RecallSessionParent[];
@@ -98,6 +99,7 @@ export interface RecallSessionMessage {
   seq?: number;
   timestamp?: number | string | null;
   origin?: string;
+  source_kind?: string | null;
 }
 
 export interface RecallSessionShowPayload {

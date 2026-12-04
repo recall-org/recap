@@ -34,15 +34,19 @@ import {
 import { sanitizeFilePath, scrubSecrets, truncateScrubbed } from "./scrub.js";
 import {
   computeFallbackPromptCompression,
-  computeLongestNight,
-  computeLostPrototypes,
   computeQuarterlyMix,
   computeTopRepos,
-  computeUnfinishedQ4,
+  isHumanNarrativeSession,
+  isHumanSession,
   mergeTopSources,
   normalizeYearSessions,
   resolvePromptEcho
 } from "./session-analytics.js";
+import {
+  computeLongestNight,
+  computeLostPrototypes,
+  computeUnfinishedQ4
+} from "./session-stories.js";
 import {
   type SqliteEnrichmentResult,
   discoverRecallDbPath,
@@ -132,14 +136,22 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
   const yearSessions = normalizeYearSessions(allSessions, year);
 
   const primaryCandidates = (() => {
-    const withMessages = yearSessions.filter(
-      (s) => s.threadRole !== "subagent" && s.messageCount > 0
+    const narrativeWithMessages = yearSessions.filter(
+      (s) => isHumanNarrativeSession(s) && s.messageCount > 0
     );
+    if (narrativeWithMessages.length > 0) {
+      return narrativeWithMessages;
+    }
+    const narrative = yearSessions.filter(isHumanNarrativeSession);
+    if (narrative.length > 0) {
+      return narrative;
+    }
+    const withMessages = yearSessions.filter((s) => isHumanSession(s) && s.messageCount > 0);
     if (withMessages.length > 0) {
       return withMessages;
     }
-    const nonSubagent = yearSessions.filter((s) => s.threadRole !== "subagent");
-    return nonSubagent.length > 0 ? nonSubagent : yearSessions;
+    const human = yearSessions.filter(isHumanSession);
+    return human.length > 0 ? human : yearSessions;
   })();
 
   const earliestSession = primaryCandidates[0];
