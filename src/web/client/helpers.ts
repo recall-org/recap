@@ -4,6 +4,7 @@ export const CLIENT_HELPERS = String.raw`  const payloadEl = document.getElement
   const TOTAL = 8;
   const CLI_CMD = "npx @recall-org/recap";
   const USAGE_EXPORT_CMD = "recall usage --json --project all --time all > usage.json";
+  const RECALL_REPO_URL = "https://github.com/samzong/Recall";
   const initialLang = document.documentElement.dataset.defaultLang === "en" ? "en" : "zh";
   const personaKeys = Object.keys(payload.personas || {});
   const initialPersona = payload.default_persona && payload.personas && payload.personas[payload.default_persona]

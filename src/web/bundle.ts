@@ -34,6 +34,7 @@ export function renderHtmlBundle(
   const isDemo = payload.mode === "demo";
   const embeddedJson = escapeEmbeddedJson(payload);
 
+  const recallRepoUrl = "https://github.com/samzong/Recall";
   const escapedUsageCmd = "recall usage --json --project all --time all &gt; usage.json";
   const initialDemoSlot = isDemo
     ? `<div id="recap-demo-slot"><div class="demo-callout" data-demo-drop="1"><div class="demo-callout-copy"><span class="demo-badge-line">● ${
@@ -74,10 +75,10 @@ ${WEB_STYLES}
         <div class="mobile-demo-bar${isDemo ? "" : " is-hidden"}" id="mobile-demo-bar"></div>
         <div class="progress-bars" id="progress-bars" role="tablist" aria-label="Recap progress"></div>
         <div class="top-bar">
-          <div class="brand-pill">
+          <a class="brand-pill" id="deck-brand-link" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star samzong/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
             <span class="brand-dot"></span>
             <span id="brand-title">RECALL '${shortYear}</span>
-          </div>
+          </a>
           <div class="top-actions">
             <button type="button" class="mini-pill" id="btn-open-report">${defaultLang === "en" ? "Web" : "完整版"}</button>
             <button type="button" class="mini-pill" id="btn-lang">${defaultLang === "en" ? "中文" : "EN"}</button>
@@ -102,6 +103,7 @@ ${WEB_STYLES}
     ${initialDemoSlot}
     <button type="button" class="desk-report-cta" id="desk-report-cta">${defaultLang === "en" ? "☷ Open Full Web Report →" : "☷ 切换到完整网页年度报告 →"}</button>
     <div class="edge-switcher" id="edge-switcher" aria-label="Persona switcher"></div>
+    <div class="deck-colophon" id="deck-colophon">${defaultLang === "en" ? "Powered by open-source Recall · " : "由开源 Recall 驱动 · "}<a class="colophon-star" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer">★ Star on GitHub ↗</a></div>
   </div>
 </div>
 
@@ -109,10 +111,10 @@ ${WEB_STYLES}
   <header class="report-header">
     <div class="report-header-inner">
       <div style="display:flex; align-items:center; gap:12px;">
-        <div class="brand-pill" style="font-size:12px; color:var(--ink);">
+        <a class="brand-pill" id="rep-brand-link" style="font-size:12px; color:var(--ink);" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star samzong/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
           <span class="brand-dot"></span>
           <span id="rep-brand-title">RECALL RECAP '${shortYear}</span>
-        </div>
+        </a>
         <div class="view-switch" role="group" aria-label="View mode">
           <button type="button" id="rep-sw-recap" aria-pressed="false">${defaultLang === "en" ? "▣ Recap Cards" : "▣ Recap 卡片"}</button>
           <button type="button" id="rep-sw-report" aria-pressed="true">${defaultLang === "en" ? "☷ Full Web Report" : "☷ 完整网页版"}</button>

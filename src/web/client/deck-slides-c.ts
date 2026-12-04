@@ -84,6 +84,7 @@ export const CLIENT_DECK_SLIDES_C = String.raw`  function renderRecapSlideC(cur,
           '<button type="button" class="x-btn-sub" id="btn-native-save">' + t("系统分享 / 存图", "Share / Save PNG") + "</button>" +
           '<button type="button" class="x-btn-sub" id="btn-slide-report">' + t("完整网页版 →", "Full Web Report →") + "</button>" +
         "</div>" +
+        '<a class="slide-star-link" href="' + RECALL_REPO_URL + '" target="_blank" rel="noopener noreferrer">' + t("觉得有用？去 GitHub 给 Recall 点颗 ★ ↗", "Useful? ★ Star samzong/Recall on GitHub ↗") + "</a>" +
       "</div>";
 
     wireShareActions("share-canvas", "btn-share-x", "btn-native-save");

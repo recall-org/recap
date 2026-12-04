@@ -201,8 +201,12 @@ button { font: inherit; cursor: pointer; }
   text-transform: uppercase;
   color: var(--muted);
   white-space: nowrap;
+  text-decoration: none;
+  transition: color 120ms ease;
 }
+.brand-pill:hover { color: var(--ink); }
 .phone-deck.is-dark-slide .brand-pill { color: var(--dark-muted); }
+.phone-deck.is-dark-slide .brand-pill:hover { color: var(--dark-ink); }
 .brand-dot {
   width: 7px;
   height: 7px;
@@ -541,6 +545,41 @@ button { font: inherit; cursor: pointer; }
 }
 .demo-drop-btn:hover {
   background-color: var(--accent-bg);
+}
+.deck-colophon,
+.report-colophon {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.4;
+}
+.report-colophon {
+  padding: 4px 0 12px;
+}
+.colophon-star {
+  color: var(--ink-soft);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--rule-strong);
+  padding-bottom: 1px;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+.colophon-star:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.slide-star-link {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  text-align: center;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+.slide-star-link:hover {
+  color: var(--accent);
 }
 .redact-strip {
   appearance: none;

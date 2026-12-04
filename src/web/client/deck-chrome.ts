@@ -68,6 +68,8 @@ export const CLIENT_DECK_CHROME = String.raw`  function renderDemoCalloutHtml(is
     }
 
     document.getElementById("brand-title").textContent = "RECALL '" + String(cur.year).slice(-2);
+    const brandLink = document.getElementById("deck-brand-link");
+    if (brandLink) brandLink.title = t("在 GitHub 给 Recall 点 Star", "Star samzong/Recall on GitHub");
     document.getElementById("btn-open-report").textContent = t("完整版", "Web");
     document.getElementById("btn-lang").textContent = state.lang === "zh" ? "EN" : "中文";
     document.getElementById("btn-theme").textContent = isDark ? t("亮", "Light") : t("暗", "Dark");
@@ -111,5 +113,12 @@ export const CLIENT_DECK_CHROME = String.raw`  function renderDemoCalloutHtml(is
           btn.addEventListener("click", () => setPersona(btn.dataset.persona));
         });
       }
+    }
+
+    const colophonEl = document.getElementById("deck-colophon");
+    if (colophonEl) {
+      colophonEl.innerHTML =
+        t("由开源 Recall 驱动 · ", "Powered by open-source Recall · ") +
+        '<a class="colophon-star" href="' + RECALL_REPO_URL + '" target="_blank" rel="noopener noreferrer">★ Star on GitHub ↗</a>';
     }
   }`;
