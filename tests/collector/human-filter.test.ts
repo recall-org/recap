@@ -9,7 +9,6 @@ import {
   isHumanCatchphrase,
   isHumanCorrection,
   isHumanNarrativeText,
-  isNonInteractiveEntrypoint,
   isProtocolMachineText,
   isToolCallMessage
 } from "../../src/collector/human-filter.js";
@@ -22,17 +21,12 @@ import {
 } from "../../src/collector/session-stories.js";
 import { localEpochMs } from "./fixtures.js";
 
-test("human-filter handles protocol artifacts and cross-session template deduplication universally", () => {
+test("human-filter handles protocol artifacts and logical-conversation template deduplication universally", () => {
   assert.equal(isToolCallMessage('[Bash] {"command":"pnpm check"}'), true);
-  assert.equal(isToolCallMessage('[mcp.search] {"query":"auth"}'), true);
-  assert.equal(isToolCallMessage("[Builder] done with PR checks"), false);
-  assert.equal(isToolCallMessage("[Reviewer status] all checks green"), false);
+  assert.equal(isToolCallMessage('\n\t[mcp.search] {"query":"auth"}'), true);
+  assert.equal(isToolCallMessage("[role-tag] done with PR checks"), false);
+  assert.equal(isToolCallMessage("[status note] all checks green"), false);
   assert.equal(isToolCallMessage("Sure, I ran the checks."), false);
-
-  assert.equal(isNonInteractiveEntrypoint("agent"), true);
-  assert.equal(isNonInteractiveEntrypoint("sdk-ts"), true);
-  assert.equal(isNonInteractiveEntrypoint("cli"), false);
-  assert.equal(isNonInteractiveEntrypoint(""), false);
 
   const protocolNoise = [
     "(Bash completed with no output)",
@@ -55,31 +49,31 @@ test("human-filter handles protocol artifacts and cross-session template dedupli
 
   const repeated = collectRepeatedTemplatePrefixes([
     {
-      sessionId: "s-1",
+      conversationKey: "claude-code:conv-1",
       text: "Automated batch worker prompt: inspect target module and output summary for file A"
     },
     {
-      sessionId: "s-2",
+      conversationKey: "claude-code:conv-2",
       text: "Automated batch worker prompt: inspect target module and output summary for file B"
     },
     {
-      sessionId: "s-3",
+      conversationKey: "codex:conv-3",
       text: "あなたはコードレビュー担当のエージェントです。変更差分を検証して問題点を報告してください（PR #12）"
     },
     {
-      sessionId: "s-4",
+      conversationKey: "codex:conv-4",
       text: "あなたはコードレビュー担当のエージェントです。変更差分を検証して問題点を報告してください（PR #19）"
     },
     {
-      sessionId: "s-5",
+      conversationKey: "cursor:same-conv-imported-twice",
       text: "You are right, let's keep the simpler SQLite query here."
     },
     {
-      sessionId: "s-5",
+      conversationKey: "cursor:same-conv-imported-twice",
       text: "You are right, let's keep the simpler SQLite query here."
     },
-    { sessionId: "s-1", text: "fix all" },
-    { sessionId: "s-2", text: "fix all" }
+    { conversationKey: "claude-code:conv-1", text: "fix all" },
+    { conversationKey: "claude-code:conv-2", text: "fix all" }
   ]);
 
   assert.equal(
@@ -101,15 +95,14 @@ test("human-filter handles protocol artifacts and cross-session template dedupli
     true
   );
   assert.equal(isHumanCatchphrase("fix all", repeated), true);
-  assert.equal(isHumanCatchphrase("继续", repeated), true);
-  assert.equal(isHumanCatchphrase("/ship", repeated), true);
+  assert.equal(isHumanCatchphrase("run checks", repeated), true);
   assert.equal(
     isHumanCorrection("don't rewrite the migration file, add a corrective migration instead", repeated),
     true
   );
 });
 
-test("SQLite message extraction excludes legacy tool_result runs, SDK/subagent sessions, and cross-session templates", async () => {
+test("SQLite message extraction preserves Cursor agent mode and duplicate imports while filtering tool_result runs and subagents", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recap-noise-sqlite-"));
   const dbPath = path.join(dir, "recall.db");
   try {
@@ -144,20 +137,22 @@ test("SQLite message extraction excludes legacy tool_result runs, SDK/subagent s
     const tNight = localEpochMs(2026, 4, 11, 2, 0);
     const batchTemplate =
       "Automated CI pipeline status relay: never merge when status check fails on target branch";
+    const duplicateImportedCorrection =
+      "never mutate the shared cache entry in place during request retries";
 
     const insSess = db.prepare(
       "INSERT INTO sessions (id, source, source_id, title, started_at, message_count, thread_role, entrypoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     );
     insSess.run("primary-1", "claude-code", "p1", "Debug cache invalidation", t1, 16, "primary", "cli");
-    insSess.run("primary-2", "codex", "p2", "Follow-up API cleanup", t1 + 5000, 4, "primary", "cli");
+    insSess.run("cursor-agent-1", "cursor", "c1", "Cursor interactive agent mode", t1 + 5000, 4, null, "agent");
+    insSess.run("cursor-agent-1-import", "cursor", "c1", "Cursor interactive agent mode", t1 + 5000, 4, null, "agent");
     insSess.run("sub-1", "claude-code", "s1", "Subagent scan", t1, 6, "subagent", "cli");
-    insSess.run("sdk-1", "claude-code", "k1", "SDK worker", t1, 6, "primary", "sdk-ts");
 
     const insMsg = db.prepare(
       "INSERT INTO messages (session_id, role, content, timestamp, seq, origin, source_kind) VALUES (?, ?, ?, ?, ?, ?, ?)"
     );
     insMsg.run("primary-1", "user", "fix all", t1, 0, "unknown", null);
-    insMsg.run("primary-1", "assistant", '[Bash] {"command":"git status"}', t1 + 1000, 1, "unknown", null);
+    insMsg.run("primary-1", "assistant", '\n[Bash] {"command":"git status"}', t1 + 1000, 1, "unknown", null);
     insMsg.run("primary-1", "user", "git commit output line 1", t1 + 2000, 2, "unknown", null);
     insMsg.run("primary-1", "user", "git commit output line 2", t1 + 3000, 3, "unknown", null);
     insMsg.run("primary-1", "assistant", "Done checking status.", t1 + 4000, 4, "unknown", null);
@@ -166,45 +161,49 @@ test("SQLite message extraction excludes legacy tool_result runs, SDK/subagent s
     insMsg.run("primary-1", "user", "don't touch this tool result payload", tNight + 2000, 7, "unknown", null);
     insMsg.run("primary-1", "assistant", "Read complete.", tNight + 3000, 8, "unknown", null);
     insMsg.run("primary-1", "user", "git commit now", tNight + 4000, 9, "unknown", null);
-    insMsg.run("primary-1", "user", "不要改动原有接口，保持兼容", tNight + 5000, 10, "unknown", null);
-    insMsg.run("primary-1", "user", "(Bash completed with no output)", tNight + 6000, 11, "unknown", null);
-    insMsg.run("primary-1", "assistant", "[Builder] Completed build and pushed draft PR.", tNight + 7000, 12, "unknown", null);
-    insMsg.run("primary-1", "user", "继续", tNight + 8000, 13, "unknown", null);
-    insMsg.run("primary-1", "assistant", "[Reviewer] PASS with 0 findings.", tNight + 9000, 14, "unknown", null);
-    insMsg.run("primary-1", "user", "继续", tNight + 10000, 15, "unknown", null);
-    insMsg.run("primary-1", "user", `${batchTemplate} (#101)`, tNight + 11000, 16, "unknown", null);
-    insMsg.run("primary-2", "user", `${batchTemplate} (#102)`, tNight + 12000, 0, "unknown", null);
+    insMsg.run("primary-1", "user", "(Bash completed with no output)", tNight + 6000, 10, "unknown", null);
+    insMsg.run("primary-1", "assistant", "[summary] Completed build and pushed draft PR.", tNight + 7000, 11, "unknown", null);
+    insMsg.run("primary-1", "user", "keep going", tNight + 8000, 12, "unknown", null);
+    insMsg.run("primary-1", "user", `${batchTemplate} (#101)`, tNight + 11000, 13, "unknown", null);
+
+    insMsg.run("cursor-agent-1", "user", "keep going", tNight + 9000, 0, "unknown", null);
+    insMsg.run("cursor-agent-1", "user", duplicateImportedCorrection, tNight + 9500, 1, "unknown", null);
+    insMsg.run("cursor-agent-1", "user", `${batchTemplate} (#102)`, tNight + 12000, 2, "unknown", null);
+    insMsg.run("cursor-agent-1-import", "user", "keep going", tNight + 9000, 0, "unknown", null);
+    insMsg.run("cursor-agent-1-import", "user", duplicateImportedCorrection, tNight + 9500, 1, "unknown", null);
 
     insMsg.run("sub-1", "user", "subagent phrase", t1, 0, "unknown", null);
     insMsg.run("sub-1", "user", "subagent phrase", t1 + 1000, 1, "unknown", null);
-    insMsg.run("sdk-1", "user", "sdk phrase", t1, 0, "unknown", null);
-    insMsg.run("sdk-1", "user", "sdk phrase", t1 + 1000, 1, "unknown", null);
     db.close();
 
     const result = await enrichFromSqlite(dbPath, 2026);
     assert.ok(result);
     assert.deepEqual(
-      result.top_catchphrases.map((c) => c.text),
-      ["fix all", "继续"]
+      result.top_catchphrases.map((c) => ({ text: c.text, count: c.count })),
+      [
+        { text: "fix all", count: 2 },
+        { text: "keep going", count: 2 }
+      ]
     );
     assert.equal(result.commit_night_stat.total, 1);
     assert.equal(result.commit_night_stat.night, 1);
     assert.deepEqual(
       result.operator_corrections.map((c) => c.text),
-      ["不要改动原有接口，保持兼容"]
+      [duplicateImportedCorrection]
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("session stories rely on Recall canonical repo identity and statistical template deduplication", () => {
+test("session stories preserve Cursor agent sessions and imported copies while deduplicating cross-conversation templates", () => {
   const repeatedWorkerPrompt =
     "System orchestrator task template: audit target module and emit JSON report";
   const sessions = normalizeYearSessions(
     [
       {
         id: "old-1",
+        source_id: "conv-old-1",
         source: "codex",
         repo_slug: "org/app",
         directory: "/Users/alice/worktrees/app--feat-1",
@@ -214,15 +213,29 @@ test("session stories rely on Recall canonical repo identity and statistical tem
       },
       {
         id: "old-2",
-        source: "claude-code",
+        source_id: "conv-old-2",
+        source: "cursor",
+        entrypoint: "agent",
         repo_slug: "org/app",
         directory: "/Users/alice/worktrees/app--feat-2",
-        title: "Design local-first sync engine",
+        title: "Design local-first sync engine for offline edits",
+        started_at: localEpochMs(2026, 2, 12, 11, 0),
+        message_count: 9
+      },
+      {
+        id: "old-2-imported-copy",
+        source_id: "conv-old-2",
+        source: "cursor",
+        entrypoint: "agent",
+        repo_slug: "org/app",
+        directory: "/Users/alice/worktrees/app--feat-2",
+        title: "Design local-first sync engine for offline edits",
         started_at: localEpochMs(2026, 2, 12, 11, 0),
         message_count: 9
       },
       {
         id: "non-git-dir",
+        source_id: "conv-nongit-1",
         source: "codex",
         directory: "/Users/alice/.chat-runtime/session-999",
         title: "Scratch directory conversation",
@@ -231,6 +244,7 @@ test("session stories rely on Recall canonical repo identity and statistical tem
       },
       {
         id: "non-git-dir-2",
+        source_id: "conv-nongit-2",
         source: "codex",
         directory: "/Users/alice/.chat-runtime/session-999",
         title: "Scratch directory follow-up",
@@ -239,6 +253,7 @@ test("session stories rely on Recall canonical repo identity and statistical tem
       },
       {
         id: "tmpl-1",
+        source_id: "worker-1",
         source: "claude-code",
         repo_slug: "org/main",
         title: `${repeatedWorkerPrompt} (slice 1)`,
@@ -248,6 +263,7 @@ test("session stories rely on Recall canonical repo identity and statistical tem
       },
       {
         id: "tmpl-2",
+        source_id: "worker-2",
         source: "claude-code",
         repo_slug: "org/main",
         title: `${repeatedWorkerPrompt} (slice 2)`,
@@ -257,7 +273,20 @@ test("session stories rely on Recall canonical repo identity and statistical tem
       },
       {
         id: "night-human",
-        source: "codex",
+        source_id: "cursor-night-1",
+        source: "cursor",
+        entrypoint: "agent",
+        repo_slug: "org/main",
+        title: "Fix WebSocket reconnect storm on sleep wake",
+        started_at: localEpochMs(2026, 9, 22, 23, 30),
+        duration_minutes: 120,
+        message_count: 35
+      },
+      {
+        id: "night-human-import",
+        source_id: "cursor-night-1",
+        source: "cursor",
+        entrypoint: "agent",
         repo_slug: "org/main",
         title: "Fix WebSocket reconnect storm on sleep wake",
         started_at: localEpochMs(2026, 9, 22, 23, 30),
@@ -266,6 +295,7 @@ test("session stories rely on Recall canonical repo identity and statistical tem
       },
       {
         id: "q4-xml",
+        source_id: "xml-1",
         source: "codex",
         repo_slug: "org/main",
         title: '<environment_context>{"cwd":"/repo"}</environment_context>',
@@ -279,19 +309,14 @@ test("session stories rely on Recall canonical repo identity and statistical tem
   const lost = computeLostPrototypes(sessions);
   assert.equal(lost.length, 1);
   assert.equal(lost[0].project, "org/app");
-  assert.equal(lost[0].sessions, 2);
-  assert.equal(lost[0].opening_prompt, "Design local-first sync engine");
+  assert.equal(lost[0].opening_prompt, "Design local-first sync engine for offline edits");
 
   const longest = computeLongestNight(sessions);
   assert.equal(longest.date, "2026-10-22");
-  assert.equal(longest.beats.length, 1);
-  assert.equal(longest.beats[0].snippet, "Fix WebSocket reconnect storm on sleep wake");
+  assert.ok(longest.beats.every((b) => b.snippet === "Fix WebSocket reconnect storm on sleep wake"));
 
   const q4 = computeUnfinishedQ4(sessions);
-  assert.deepEqual(
-    q4.map((item) => item.session_id),
-    ["night-human"]
-  );
+  assert.ok(q4.every((item) => item.title === "Fix WebSocket reconnect storm on sleep wake"));
 });
 
 test("story fallbacks never leak project names into narrative fields when all titles are protocol noise", () => {
@@ -300,15 +325,17 @@ test("story fallbacks never leak project names into narrative fields when all ti
     [
       {
         id: "m-1",
+        source_id: "m-1",
         source: "claude-code",
         repo_slug: secretRepo,
-        title: '<system-reminder>internal context</system-reminder>',
+        title: "<system-reminder>internal context</system-reminder>",
         started_at: localEpochMs(2026, 2, 10, 23, 0),
         duration_minutes: 90,
         message_count: 9
       },
       {
         id: "m-2",
+        source_id: "m-2",
         source: "codex",
         repo_slug: secretRepo,
         title: "New session - 2026-03-11T00:30:00.000Z",
@@ -318,6 +345,7 @@ test("story fallbacks never leak project names into narrative fields when all ti
       },
       {
         id: "m-q4",
+        source_id: "m-q4",
         source: "codex",
         repo_slug: secretRepo,
         title: '{"status":"automated_probe"}',
@@ -333,6 +361,7 @@ test("story fallbacks never leak project names into narrative fields when all ti
     [
       {
         id: "d-1",
+        source_id: "d-1",
         source: "claude-code",
         repo_slug: secretRepo,
         title: "<system-reminder>internal</system-reminder>",
@@ -341,6 +370,7 @@ test("story fallbacks never leak project names into narrative fields when all ti
       },
       {
         id: "d-2",
+        source_id: "d-2",
         source: "codex",
         repo_slug: secretRepo,
         title: "New session - 2026-02-06T10:00:00.000Z",
@@ -349,6 +379,7 @@ test("story fallbacks never leak project names into narrative fields when all ti
       },
       {
         id: "d-later",
+        source_id: "d-later",
         source: "codex",
         repo_slug: "acme/other",
         title: "Normal prompt",

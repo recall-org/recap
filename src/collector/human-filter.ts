@@ -7,16 +7,6 @@ const CLI_STATUS_PLACEHOLDER_PATTERN =
 
 const JSON_PAYLOAD_PATTERN = /^(?:\{\s*"[^"]+"\s*:|\[\s*[\{"\d])/;
 
-const NON_INTERACTIVE_ENTRYPOINTS = new Set([
-  "agent",
-  "sdk",
-  "sdk-ts",
-  "sdk-py",
-  "sdk-cli",
-  "headless",
-  "automation"
-]);
-
 export const TEMPLATE_MIN_CHARS = 28;
 export const TEMPLATE_PREFIX_LEN = 36;
 export const TEMPLATE_MIN_SESSIONS = 2;
@@ -24,11 +14,6 @@ export const TEMPLATE_MIN_SESSIONS = 2;
 export function isToolCallMessage(text: string): boolean {
   const trimmed = text.replace(/^[ \t\r\n]+/, "");
   return TOOL_CALL_EXACT_PATTERN.test(trimmed);
-}
-
-export function isNonInteractiveEntrypoint(entrypoint: string): boolean {
-  const normalized = entrypoint.trim().toLowerCase();
-  return normalized.length > 0 && NON_INTERACTIVE_ENTRYPOINTS.has(normalized);
 }
 
 export function isPureJsonPayload(text: string): boolean {
@@ -78,28 +63,28 @@ export function templatePrefixKey(text: string): string {
 }
 
 export function collectRepeatedTemplatePrefixes(
-  entries: Iterable<{ sessionId: string; text: string }>,
-  minSessions: number = TEMPLATE_MIN_SESSIONS
+  entries: Iterable<{ conversationKey: string; text: string }>,
+  minConversations: number = TEMPLATE_MIN_SESSIONS
 ): Set<string> {
-  const sessionsByPrefix = new Map<string, Set<string>>();
+  const conversationsByPrefix = new Map<string, Set<string>>();
   for (const entry of entries) {
-    if (!entry.sessionId) {
+    if (!entry.conversationKey) {
       continue;
     }
     const key = templatePrefixKey(entry.text);
     if (key.length === 0) {
       continue;
     }
-    let bucket = sessionsByPrefix.get(key);
+    let bucket = conversationsByPrefix.get(key);
     if (!bucket) {
       bucket = new Set<string>();
-      sessionsByPrefix.set(key, bucket);
+      conversationsByPrefix.set(key, bucket);
     }
-    bucket.add(entry.sessionId);
+    bucket.add(entry.conversationKey);
   }
   const repeated = new Set<string>();
-  for (const [key, bucket] of sessionsByPrefix.entries()) {
-    if (bucket.size >= minSessions) {
+  for (const [key, bucket] of conversationsByPrefix.entries()) {
+    if (bucket.size >= minConversations) {
       repeated.add(key);
     }
   }

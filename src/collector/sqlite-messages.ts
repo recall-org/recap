@@ -148,7 +148,39 @@ export function extractSqliteMessages(
   const hasOrigin = msgCols.has("origin");
   const hasSourceKind = msgCols.has("source_kind");
   const hasThreadRole = sessionCols.has("thread_role");
-  const hasEntrypoint = sessionCols.has("entrypoint");
+  const hasSourceId = sessionCols.has("source_id");
+
+  const lineageBySessionId = new Map<string, string>();
+  if (tables.has("session_parent_links")) {
+    const linkCols = getTableColumns(db, "session_parent_links");
+    if (
+      linkCols.has("session_id") &&
+      linkCols.has("relation") &&
+      linkCols.has("parent_source") &&
+      linkCols.has("parent_source_id")
+    ) {
+      const linkRows = db
+        .prepare(
+          `SELECT session_id, relation, parent_source, parent_source_id
+           FROM session_parent_links
+           WHERE lower(relation) IN ('fork', 'resume')`
+        )
+        .all() as Array<{
+        session_id: unknown;
+        relation: unknown;
+        parent_source: unknown;
+        parent_source_id: unknown;
+      }>;
+      for (const link of linkRows) {
+        const sid = typeof link.session_id === "string" ? link.session_id.trim() : "";
+        const pSrc = typeof link.parent_source === "string" ? link.parent_source.trim() : "";
+        const pId = typeof link.parent_source_id === "string" ? link.parent_source_id.trim() : "";
+        if (sid.length > 0 && pSrc.length > 0 && pId.length > 0 && !lineageBySessionId.has(sid)) {
+          lineageBySessionId.set(sid, `${pSrc}:${pId}`);
+        }
+      }
+    }
+  }
 
   const originFilter = hasOrigin
     ? "AND (origin IS NULL OR lower(origin) NOT IN ('context', 'automation', 'tool', 'system'))"
@@ -159,11 +191,10 @@ export function extractSqliteMessages(
   const threadRoleFilter = hasThreadRole
     ? "AND (s.thread_role IS NULL OR lower(s.thread_role) != 'subagent')"
     : "";
-  const entrypointFilter = hasEntrypoint
-    ? "AND (s.entrypoint IS NULL OR lower(s.entrypoint) NOT IN ('agent', 'sdk', 'sdk-ts', 'sdk-py', 'sdk-cli', 'headless', 'automation'))"
-    : "";
   const originSelect = hasOrigin ? "m.origin" : "NULL";
   const sourceKindSelect = hasSourceKind ? "m.source_kind" : "NULL";
+  const sourceIdSelect = hasSourceId ? "s.source_id" : "NULL";
+  const trimmedAsstExpr = "ltrim(m.content, ' ' || char(9) || char(10) || char(13))";
 
   const msgRows = db
     .prepare(
@@ -178,17 +209,18 @@ export function extractSqliteMessages(
            ${originSelect} AS origin,
            ${sourceKindSelect} AS source_kind,
            s.source,
+           ${sourceIdSelect} AS source_id,
            s.started_at,
            MAX(
              CASE WHEN m.role = 'assistant' THEN
                m.seq * 2 + (
                  CASE
-                   WHEN substr(ltrim(m.content), 1, 1) = '['
-                     AND instr(substr(ltrim(m.content), 1, 50), '] {') > 2
+                   WHEN substr(${trimmedAsstExpr}, 1, 1) = '['
+                     AND instr(substr(${trimmedAsstExpr}, 1, 50), '] {') > 2
                      AND substr(
-                       ltrim(m.content),
+                       ${trimmedAsstExpr},
                        2,
-                       instr(substr(ltrim(m.content), 1, 50), '] {') - 2
+                       instr(substr(${trimmedAsstExpr}, 1, 50), '] {') - 2
                      ) NOT GLOB '*[^A-Za-z0-9_.:-]*'
                    THEN 1
                    ELSE 0
@@ -204,13 +236,12 @@ export function extractSqliteMessages(
          JOIN sessions s ON s.id = m.session_id
          WHERE 1 = 1
            ${threadRoleFilter}
-           ${entrypointFilter}
            AND (
              (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
              OR (COALESCE(m.timestamp, s.started_at) >= ? AND COALESCE(m.timestamp, s.started_at) < ?)
            )
        )
-       SELECT session_id, content, content_len, timestamp, seq, source, started_at
+       SELECT session_id, content, content_len, timestamp, seq, source, source_id, started_at
        FROM ordered
        WHERE role = 'user'
          ${originFilter}
@@ -229,11 +260,13 @@ export function extractSqliteMessages(
     timestamp: unknown;
     seq: unknown;
     source: unknown;
+    source_id: unknown;
     started_at: unknown;
   }>;
 
   interface PreparedRow {
-    sessionId: string;
+    session_id: string;
+    conversationKey: string;
     scrubbed: string;
     rawLen: number;
     ts: number;
@@ -241,6 +274,7 @@ export function extractSqliteMessages(
     source: string;
   }
 
+  const seenMessageTurnKeys = new Set<string>();
   const preparedRows: PreparedRow[] = [];
   for (const row of msgRows) {
     const rawContent = typeof row.content === "string" ? row.content : "";
@@ -256,18 +290,31 @@ export function extractSqliteMessages(
     if (isProtocolMachineText(scrubbed)) {
       continue;
     }
+    const sessionId = typeof row.session_id === "string" ? row.session_id : "";
+    const source = typeof row.source === "string" ? row.source.trim() : "unknown";
+    const sourceId = typeof row.source_id === "string" ? row.source_id.trim() : "";
+    const seq = toNonNegativeInt(typeof row.seq === "number" ? row.seq : Number(row.seq));
+    const conversationKey =
+      lineageBySessionId.get(sessionId) ??
+      (sourceId.length > 0 ? `${source}:${sourceId}` : `${source}:${sessionId}`);
+    const turnDedupKey = `${conversationKey}\u0000${seq}\u0000${scrubbed}`;
+    if (seenMessageTurnKeys.has(turnDedupKey)) {
+      continue;
+    }
+    seenMessageTurnKeys.add(turnDedupKey);
     preparedRows.push({
-      sessionId: typeof row.session_id === "string" ? row.session_id : "",
+      session_id: sessionId,
+      conversationKey,
       scrubbed,
       rawLen: toNonNegativeInt(typeof row.content_len === "number" ? row.content_len : Number(row.content_len)),
       ts,
-      seq: toNonNegativeInt(typeof row.seq === "number" ? row.seq : Number(row.seq)),
-      source: typeof row.source === "string" ? row.source.trim() : "unknown"
+      seq,
+      source
     });
   }
 
   const repeatedTemplatePrefixes = collectRepeatedTemplatePrefixes(
-    preparedRows.map((item) => ({ sessionId: item.sessionId, text: item.scrubbed }))
+    preparedRows.map((item) => ({ conversationKey: item.conversationKey, text: item.scrubbed }))
   );
 
   const quarterLengths: number[][] = [[], [], [], []];
@@ -338,11 +385,11 @@ export function extractSqliteMessages(
       if (!seenCorrectionKeys.has(corrKey)) {
         seenCorrectionKeys.add(corrKey);
         correctionCandidates.push({
-          id: `${item.sessionId}:${item.seq}`,
+          id: `${item.session_id}:${item.seq}`,
           text: truncateScrubbed(item.scrubbed, 200),
           source: item.source,
           date: formatLocalDate(item.ts),
-          session_id: item.sessionId,
+          session_id: item.session_id,
           seq: item.seq,
           ts: item.ts
         });

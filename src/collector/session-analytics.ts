@@ -7,7 +7,6 @@ import type {
 import {
   collectRepeatedTemplatePrefixes,
   isHumanNarrativeText,
-  isNonInteractiveEntrypoint,
   isToolCallMessage
 } from "./human-filter.js";
 import {
@@ -26,6 +25,7 @@ import { sanitizeFilePath, scrubSecrets, truncateScrubbed } from "./scrub.js";
 
 export interface NormalizedSession {
   id: string;
+  conversationKey: string;
   source: string;
   title: string;
   project: string;
@@ -48,14 +48,14 @@ const MS_PER_HOUR = 3_600_000;
 export function buildSessionTemplatePrefixes(sessions: NormalizedSession[]): Set<string> {
   return collectRepeatedTemplatePrefixes(
     sessions.map((session) => ({
-      sessionId: session.id,
+      conversationKey: session.conversationKey,
       text: scrubSecrets(session.title)
     }))
   );
 }
 
 export function isHumanSession(session: NormalizedSession): boolean {
-  return session.threadRole !== "subagent" && !isNonInteractiveEntrypoint(session.entrypoint);
+  return session.threadRole !== "subagent";
 }
 
 export function isHumanNarrativeSession(
@@ -104,6 +104,30 @@ function resolveSessionText(record: RecallSessionRecord): string {
     }
   }
   return "";
+}
+
+function resolveConversationKey(
+  record: RecallSessionRecord,
+  id: string,
+  source: string
+): string {
+  if (Array.isArray(record.topology?.parents)) {
+    const lineageParent = record.topology.parents.find((parent) => {
+      const rel = typeof parent.relation === "string" ? parent.relation.trim().toLowerCase() : "";
+      return (
+        (rel === "fork" || rel === "resume") &&
+        typeof parent.source === "string" &&
+        parent.source.trim().length > 0 &&
+        typeof parent.source_id === "string" &&
+        parent.source_id.trim().length > 0
+      );
+    });
+    if (lineageParent) {
+      return `${lineageParent.source!.trim()}:${lineageParent.source_id!.trim()}`;
+    }
+  }
+  const sourceId = typeof record.source_id === "string" ? record.source_id.trim() : "";
+  return sourceId.length > 0 ? `${source}:${sourceId}` : `${source}:${id}`;
 }
 
 export function normalizeYearSessions(records: RecallSessionRecord[], year: number): NormalizedSession[] {
@@ -161,6 +185,7 @@ export function normalizeYearSessions(records: RecallSessionRecord[], year: numb
 
     result.push({
       id,
+      conversationKey: resolveConversationKey(record, id, source),
       source,
       title: resolveSessionText(record),
       project: resolveSessionProject(record),
