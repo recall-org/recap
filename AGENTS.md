@@ -36,4 +36,13 @@ Standalone local-first CLI (`npx @recall-org/recap` / `recall-recap`) and static
 
 - `pnpm check` is the required local and CI gate (`pnpm run typecheck && pnpm test`).
 - Keep runtime `dependencies` empty (`0` third-party runtime packages); rely on Node 22.5+ standard library (`node:sqlite`, `node:http`, `node:child_process`, `node:util`, `node:test`).
-- Preserve the shared payload contract in `src/contracts/payload.ts`.
+
+### Downstream JSON contract
+
+Downstream tools read the output of `npx @recall-org/recap --json`. Treat `RewindPayload` in `src/contracts/payload.ts` and the `--json` CLI output as a public contract:
+
+- Keep `--json`, `--demo`, `--year`, and `--sync` compatible. With `--json`, write only one `RewindPayload` JSON document to `stdout`. Write all logs and errors to `stderr`.
+- Keep `PAYLOAD_SCHEMA_VERSION = 1` additive-only. Do not remove, rename, or retype existing fields in `RewindPayload` or `PersonaData`. Keep `daily_heatmap` `[sessions, tokens]` tuples and fixed array lengths (`12` monthly, `24` hourly, and `4` `Q1`-`Q4` buckets in `local` mode). Breaking changes require a new `PAYLOAD_SCHEMA_VERSION` and approval from the repository owner.
+- Make sure that `payload.personas[payload.default_persona]` resolves to a complete `PersonaData` object. Keep empty-state objects (`first_prompt`, `latest_prompt`, `longest_night`, `hardest_file`, `token_breakdown`, `commit_night_stat`) as zeroed structs, never `null`. Only `coverage_warning` can be `null`.
+- Scrub all text and path fields in the collector with `scrubSecrets` and `sanitizeFilePath` before they enter `RewindPayload`. Never leave scrubbing to the HTML or UI layer alone.
+- Update `tests/contracts/payload.test.ts` when extending the schema and run `pnpm check`.
