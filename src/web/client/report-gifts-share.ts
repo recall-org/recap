@@ -25,7 +25,7 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
                 ? lostAll.map((lpItem, i) => (
                     '<div class="gift-item" style="align-items:flex-start;">' +
                       '<div class="gift-info">' +
-                        '<span class="gift-name">' + (state.revealProject ? esc(lpItem.project) : "██████") + "</span>" +
+                        '<span class="gift-name">' + renderRedactStrip("project", lpItem.project, "██████") + "</span>" +
                         '<span class="gift-sub">' + esc(lpItem.date_range) + " · " + t("沉睡 " + lpItem.days_dormant + " 天", lpItem.days_dormant + "d dormant") + " · " + lpItem.sessions + " " + t("会话", "sess") + " · " + lpItem.messages.toLocaleString() + " " + t("消息", "msgs") + "</span>" +
                         '<span class="gift-sub" style="margin-top:3px; color:var(--ink-soft);">“' + esc(clip(lpItem.opening_prompt, 72)) + "”</span>" +
                       "</div>" +
@@ -40,7 +40,7 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
                 ? q4All.map(u => (
                     '<div class="gift-item" style="margin-bottom:6px;">' +
                       '<div class="gift-info">' +
-                        '<span class="gift-name">' + (state.revealProject ? esc(u.project) : "██████") + " · " + esc(u.source) + "</span>" +
+                        '<span class="gift-name">' + renderRedactStrip("project", u.project, "██████") + " · " + esc(u.source) + "</span>" +
                         '<span class="gift-sub">' + esc(clip(u.title, 62)) + "</span>" +
                       "</div>" +
                       '<span class="mono" style="font-size:11px; color:var(--muted);">' + u.messages + " msg</span>" +
@@ -84,9 +84,9 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
             "</div>" +
             '<div class="canvas-frame"><canvas id="report-share-canvas" style="max-height:320px;" aria-label="X Share PNG preview"></canvas></div>' +
             '<div class="privacy-chips">' +
-              '<button type="button" class="priv-chip" data-rpriv="voice" aria-pressed="' + state.revealVoice + '">' + (state.revealVoice ? t("✓ 亮出口头禅", "✓ Reveal Voice") : t("██ 隐藏口头禅", "██ Redact Voice")) + "</button>" +
-              '<button type="button" class="priv-chip" data-rpriv="project" aria-pressed="' + state.revealProject + '">' + (state.revealProject ? t("✓ 亮出项目名", "✓ Reveal Repos") : t("██ 隐藏项目名", "██ Redact Repos")) + "</button>" +
-              '<button type="button" class="priv-chip" data-rpriv="tokens" aria-pressed="' + state.revealTokens + '">' + (state.revealTokens ? t("✓ 显示 Token 量", "✓ Reveal Tokens") : t("██ 隐藏 Token 量", "██ Redact Tokens")) + "</button>" +
+              '<button type="button" class="priv-chip" data-priv="voice" aria-pressed="' + state.revealVoice + '">' + (state.revealVoice ? t("✓ 亮出口头禅", "✓ Reveal Voice") : t("██ 隐藏口头禅", "██ Redact Voice")) + "</button>" +
+              '<button type="button" class="priv-chip" data-priv="project" aria-pressed="' + state.revealProject + '">' + (state.revealProject ? t("✓ 亮出项目名", "✓ Reveal Repos") : t("██ 隐藏项目名", "██ Redact Repos")) + "</button>" +
+              '<button type="button" class="priv-chip" data-priv="tokens" aria-pressed="' + state.revealTokens + '">' + (state.revealTokens ? t("✓ 显示 Token 量", "✓ Reveal Tokens") : t("██ 隐藏 Token 量", "██ Redact Tokens")) + "</button>" +
             "</div>" +
             '<div class="x-actions" style="margin-top:4px;">' +
               '<button type="button" class="x-btn-main" id="rep-share-x">' + t("复制高清 PNG 并去 X 发帖 ↗", "Copy HD PNG & Post on X ↗") + "</button>" +
@@ -99,13 +99,13 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
               '<div style="text-align:center; font-size:11px; color:#666;">' + esc(cur.date_window) + " · " + cur.hosts_count + " " + t("台设备", "HOSTS") + "</div>" +
               '<div class="receipt-divider"></div>' +
               '<div class="receipt-row"><span>' + t("总会话数", "TOTAL SESSIONS") + "</span><strong>" + cur.total_sessions.toLocaleString() + "</strong></div>" +
-              '<div class="receipt-row"><span>' + t("总 TOKEN 量", "TOTAL TOKENS") + '</span><strong class="redact-strip ' + (state.revealTokens ? "is-open" : "") + '" data-rpriv="tokens">' + fmtTokens(tb.total_tokens) + "</strong></div>" +
+              '<div class="receipt-row"><span>' + t("总 TOKEN 量", "TOTAL TOKENS") + "</span>" + renderRedactStrip("tokens", fmtTokens(tb.total_tokens), "████████") + "</div>" +
               '<div class="receipt-row"><span>' + t("缓存复用率", "CACHE REUSE") + "</span><strong>" + cur.cache_reuse_pct + "%</strong></div>" +
               '<div class="receipt-row"><span>' + t("活跃 / 连续", "ACTIVE / STREAK") + "</span><strong>" + cur.active_days + "d / " + cur.longest_streak + "d</strong></div>" +
               '<div class="receipt-row"><span>' + t("主力 AGENT", "TOP AGENT") + "</span><strong>" + esc((agents[0] && agents[0].source) || "-") + "</strong></div>" +
               '<div class="receipt-row"><span>' + t("最爱模型", "FAVORITE MODEL") + "</span><strong>" + esc(favModel.model) + "</strong></div>" +
-              '<div class="receipt-row"><span>' + t("年度口头禅", "TOP PHRASE") + '</span><strong class="redact-strip ' + (state.revealVoice ? "is-open" : "") + '" data-rpriv="voice">' + ((cur.top_catchphrases && cur.top_catchphrases[0]) ? "“" + esc(cur.top_catchphrases[0].text) + "” (" + cur.top_catchphrases[0].count + "×)" : "—") + "</strong></div>" +
-              '<div class="receipt-row"><span>' + t("最长通宵项目", "LONGEST NIGHT") + '</span><strong class="redact-strip ' + (state.revealProject ? "is-open" : "") + '" data-rpriv="project">' + (hasNight ? esc(ln.duration_label) + " · " + esc(ln.project) : "—") + "</strong></div>" +
+              '<div class="receipt-row"><span>' + t("年度口头禅", "TOP PHRASE") + "</span>" + ((cur.top_catchphrases && cur.top_catchphrases[0]) ? renderRedactStrip("voice", "“" + cur.top_catchphrases[0].text + "” (" + cur.top_catchphrases[0].count + "×)", "████████") : "<strong>—</strong>") + "</div>" +
+              '<div class="receipt-row"><span>' + t("最长通宵项目", "LONGEST NIGHT") + "</span>" + (hasNight ? renderRedactStrip("project", ln.duration_label + " · " + ln.project, "████████") : "<strong>—</strong>") + "</div>" +
               '<div class="receipt-divider"></div>' +
               '<div class="receipt-row"><span>' + t("虚假美元估算", "SYNTHETIC USD") + "</span><strong>$0.00</strong></div>" +
               '<div class="receipt-row"><span>' + t("云端上传字节", "BYTES UPLOADED") + "</span><strong>0 B</strong></div>" +

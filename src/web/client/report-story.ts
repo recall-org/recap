@@ -1,5 +1,17 @@
 export const CLIENT_REPORT_STORY = String.raw`  function renderReportStoryHtml(r) {
     const { cur, fp, lp, hasPrompts, voiceList, hArr, maxH, cs, ln, hf, hasNight } = r;
+    const nightAgents = ln.agents || [];
+    const nightRepoHtml = renderRedactStrip("project", ln.project, "████████");
+    const nightSubZh = nightAgents.length > 1
+      ? "在 " + nightRepoHtml + " 中跨 " + nightAgents.length + " 个 AI CLI（" + esc(nightAgents.join(" / ")) + "），连续 " + ln.sessions + " 个会话、" + ln.messages.toLocaleString() + " 条消息。"
+      : (nightAgents.length === 1
+          ? "在 " + nightRepoHtml + " 中使用 " + esc(nightAgents[0]) + " 连续 " + ln.sessions + " 个会话、" + ln.messages.toLocaleString() + " 条消息。"
+          : "在 " + nightRepoHtml + " 中连续 " + ln.sessions + " 个会话、" + ln.messages.toLocaleString() + " 条消息。");
+    const nightSubEn = nightAgents.length > 1
+      ? "Across " + nightAgents.length + " AI CLIs (" + esc(nightAgents.join(", ")) + ") in " + nightRepoHtml + " — " + ln.sessions + " sessions, " + ln.messages.toLocaleString() + " messages."
+      : (nightAgents.length === 1
+          ? "With " + esc(nightAgents[0]) + " in " + nightRepoHtml + " — " + ln.sessions + " sessions, " + ln.messages.toLocaleString() + " messages."
+          : "In " + nightRepoHtml + " — " + ln.sessions + " sessions, " + ln.messages.toLocaleString() + " messages.");
     return (
       '<section class="rep-section" id="sec-bookends">' +
         '<div class="rep-sec-head">' +
@@ -12,11 +24,11 @@ export const CLIENT_REPORT_STORY = String.raw`  function renderReportStoryHtml(r
         (hasPrompts
           ? '<div class="rep-grid-2">' +
               '<article class="quote-card is-start" style="padding:18px;">' +
-                '<div class="quote-meta"><span>' + t("开篇", "OPENING") + " · " + esc(fp.date) + " " + esc(fp.time) + "</span><span>" + esc(fp.source) + " · " + (state.revealProject ? esc(fp.project) : "██████") + "</span></div>" +
+                '<div class="quote-meta"><span>' + t("开篇", "OPENING") + " · " + esc(fp.date) + " " + esc(fp.time) + "</span><span>" + esc(fp.source) + (fp.project ? " · " + renderRedactStrip("project", fp.project, "██████") : "") + "</span></div>" +
                 '<p class="quote-prose" id="bookend-first" style="font-size:15px; line-height:1.65;">“' + esc(fp.text) + "”</p>" +
               "</article>" +
               '<article class="quote-card is-end" style="padding:18px;">' +
-                '<div class="quote-meta"><span>' + t("最新", "LATEST") + " · " + esc(lp.date) + " " + esc(lp.time) + "</span><span>" + esc(lp.source) + " · " + (state.revealProject ? esc(lp.project) : "██████") + "</span></div>" +
+                '<div class="quote-meta"><span>' + t("最新", "LATEST") + " · " + esc(lp.date) + " " + esc(lp.time) + "</span><span>" + esc(lp.source) + (lp.project ? " · " + renderRedactStrip("project", lp.project, "██████") : "") + "</span></div>" +
                 '<p class="quote-prose" id="bookend-latest" style="font-size:15px; line-height:1.65;">“' + esc(lp.text) + "”</p>" +
               "</article>" +
             "</div>" +
@@ -71,17 +83,14 @@ export const CLIENT_REPORT_STORY = String.raw`  function renderReportStoryHtml(r
             '<div class="kicker">05 / ' + t("最漫长的一夜 & 交锋最狠代码文件", "THE LONGEST NIGHT & HARDEST FILE") + "</div>" +
             '<h2 class="rep-title">' + (hasNight ? esc(ln.duration_label) + " · " + esc(ln.date) + " (" + esc(ln.window) + ")" : t("需本机 CLI 解锁通宵时间线", "Longest Night requires local CLI")) + "</h2>" +
             '<p class="rep-sub">' + (hasNight
-              ? t(
-                  "在 " + (state.revealProject ? esc(ln.project) : "████████") + " 中跨 " + (ln.agents || []).length + " 个 AI CLI（" + esc((ln.agents || []).join(" / ")) + "），连续 " + ln.sessions + " 个会话、" + ln.messages.toLocaleString() + " 条消息。",
-                  "Across " + (ln.agents || []).length + " AI CLIs (" + esc((ln.agents || []).join(", ")) + ") in " + (state.revealProject ? esc(ln.project) : "████████") + " — " + ln.sessions + " sessions, " + ln.messages.toLocaleString() + " messages."
-                )
+              ? t(nightSubZh, nightSubEn)
               : t("usage.json 仅保留按天汇总；本机运行 " + CLI_CMD + " 重建暗房 6 节点时间线。", "usage.json only stores daily rollups; run " + CLI_CMD + " locally for the 6-beat darkroom timeline.")) + "</p>" +
           "</div>" +
           (hf.file
             ? '<div class="night-file-card" style="min-width:250px;">' +
                 '<span class="mono" style="font-size:10.5px; color:var(--accent-soft); font-weight:700;">' + t("最硬核代码文件", "MOST CONTESTED FILE") + "</span>" +
-                '<strong class="mono" style="font-size:15px;">' + (state.revealProject ? esc(hf.repo + " / " + hf.file) : esc("████████ (" + hf.ext + ")")) + "</strong>" +
-                '<span class="mono" style="font-size:11.5px; color:var(--dark-muted);">' + hf.agents + " Agents · " + hf.sessions + " " + t("会话", "sessions") + " · " + esc(hf.span) + "</span>" +
+                '<strong class="mono" style="font-size:15px;">' + renderRedactStrip("project", hf.repo + " / " + hf.file, "████████") + (!state.revealProject && hf.ext ? " (" + esc(hf.ext) + ")" : "") + "</strong>" +
+                '<span class="mono" style="font-size:11.5px; color:var(--dark-muted);">' + hf.agents + " " + (hf.agents === 1 ? "Agent" : "Agents") + " · " + hf.sessions + " " + t("会话", "sessions") + " · " + esc(hf.span) + "</span>" +
               "</div>"
             : "") +
         "</div>" +

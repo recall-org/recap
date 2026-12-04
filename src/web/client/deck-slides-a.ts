@@ -15,7 +15,9 @@ export const CLIENT_DECK_SLIDES_A = String.raw`  function renderRecapSlideA(cur,
           '<div class="hero-unit">' + t("次真实人机对话", "real AI coding sessions") + "</div>" +
           '<div class="token-hero-pill">' +
             '<span class="tok-dot"></span>' +
-            "<span>" + (state.revealTokens ? fmtTokens(cur.total_tokens) + " Tokens" : t("Token 已隐藏", "Tokens hidden")) + "</span>" +
+            (state.revealTokens
+              ? "<span>" + fmtTokens(cur.total_tokens) + " Tokens</span>"
+              : renderRedactStrip("tokens", fmtTokens(cur.total_tokens) + " Tokens", "████████")) +
             '<span class="tok-sub">' + t("缓存复用 " + cur.cache_reuse_pct + "%", cur.cache_reuse_pct + "% cache hit") + "</span>" +
           "</div>" +
           '<p class="lead-copy">' + t(

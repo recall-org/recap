@@ -479,4 +479,95 @@ button { font: inherit; cursor: pointer; }
 }
 .demo-drop-btn:hover {
   background-color: var(--accent-bg);
+}
+.redact-strip {
+  appearance: none;
+  border: 1px solid rgba(22, 22, 21, 0.22);
+  background-color: #242320;
+  color: transparent;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  display: inline;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.gift-name .redact-strip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.redact-strip:hover {
+  background-color: #3b3833;
+  border-color: var(--accent);
+}
+.redact-strip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.redact-strip.is-open {
+  background-color: var(--accent-bg);
+  color: var(--ink);
+  border-color: var(--accent);
+  border-style: dashed;
+  user-select: text;
+}
+.redact-strip.is-open:hover {
+  background-color: var(--card-soft);
+}
+html[data-theme="dark"] .redact-strip,
+.phone-deck.is-dark-slide .redact-strip,
+.rep-section.is-dark-band .redact-strip,
+.token-hero-pill .redact-strip {
+  background-color: #46433d;
+  border-color: #69645b;
+  color: transparent;
+}
+html[data-theme="dark"] .redact-strip:hover,
+.phone-deck.is-dark-slide .redact-strip:hover,
+.rep-section.is-dark-band .redact-strip:hover,
+.token-hero-pill .redact-strip:hover {
+  background-color: #59554d;
+  border-color: var(--accent-soft);
+}
+html[data-theme="dark"] .redact-strip.is-open {
+  background-color: var(--accent-bg);
+  color: var(--ink);
+  border-color: var(--accent-soft);
+}
+.phone-deck.is-dark-slide .redact-strip.is-open,
+.rep-section.is-dark-band .redact-strip.is-open,
+.token-hero-pill .redact-strip.is-open {
+  background-color: #321b11;
+  color: var(--dark-ink);
+  border-color: var(--accent-soft);
+}
+.receipt-paper .redact-strip,
+html[data-theme="dark"] .receipt-paper .redact-strip {
+  background-color: #181817;
+  border-color: #181817;
+  color: transparent;
+  padding: 0 5px;
+  border-radius: 3px;
+}
+.receipt-paper .redact-strip:hover,
+html[data-theme="dark"] .receipt-paper .redact-strip:hover {
+  background-color: #353330;
+  border-color: #d9480f;
+}
+.receipt-paper .redact-strip.is-open,
+html[data-theme="dark"] .receipt-paper .redact-strip.is-open {
+  background-color: #fceae1;
+  color: #181817;
+  border-color: #d9480f;
+  border-style: dashed;
+}
+.receipt-paper .redact-strip.is-open:hover,
+html[data-theme="dark"] .receipt-paper .redact-strip.is-open:hover {
+  background-color: #f3dfd3;
 }`;
