@@ -3,6 +3,7 @@ export const CLIENT_HELPERS = String.raw`  const payloadEl = document.getElement
   const payload = JSON.parse(payloadEl.textContent || "{}");
   const TOTAL = 8;
   const CLI_CMD = "npx @recall-org/recap";
+  const USAGE_EXPORT_CMD = "recall usage --json --project all --time all > usage.json";
   const initialLang = document.documentElement.dataset.defaultLang === "en" ? "en" : "zh";
   const personaKeys = Object.keys(payload.personas || {});
   const initialPersona = payload.default_persona && payload.personas && payload.personas[payload.default_persona]
@@ -177,8 +178,8 @@ export const CLIENT_HELPERS = String.raw`  const payloadEl = document.getElement
         ));
       } catch (_err) {
         showToast(t(
-          "无法解析该文件：请导入 recall usage --json 生成的 JSON",
-          "Invalid file: drop JSON from recall usage --json"
+          "无法解析该文件：请先运行 " + USAGE_EXPORT_CMD,
+          "Invalid file: run " + USAGE_EXPORT_CMD + " first"
         ));
       }
     };
