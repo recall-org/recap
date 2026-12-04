@@ -5,9 +5,10 @@ import type {
   UnfinishedThread
 } from "../contracts/payload.js";
 import { isHumanNarrativeText } from "./human-filter.js";
-import { truncateScrubbed } from "./scrub.js";
+import { scrubSecrets, truncateScrubbed } from "./scrub.js";
 import {
   type NormalizedSession,
+  buildSessionTemplatePrefixes,
   isHumanNarrativeSession,
   isHumanSession
 } from "./session-analytics.js";
@@ -57,8 +58,11 @@ function getCodingNightKey(ms: number): string {
   return formatLocalDate(ms);
 }
 
-function selectUpToSixBeats(cluster: NormalizedSession[]): NightBeat[] {
-  const narrativePool = cluster.filter(isHumanNarrativeSession);
+function selectUpToSixBeats(
+  cluster: NormalizedSession[],
+  repeatedPrefixes: ReadonlySet<string>
+): NightBeat[] {
+  const narrativePool = cluster.filter((s) => isHumanNarrativeSession(s, repeatedPrefixes));
   const sourcePool = narrativePool.length > 0 ? narrativePool : cluster;
   const picked: NormalizedSession[] = [];
   if (sourcePool.length <= 6) {
@@ -75,7 +79,10 @@ function selectUpToSixBeats(cluster: NormalizedSession[]): NightBeat[] {
   }
   return picked.map((session) => {
     const fallbackLabel = `${session.source} · ${session.messageCount} msgs`;
-    const rawSnippet = isHumanNarrativeText(session.title) ? session.title : fallbackLabel;
+    const scrubbedTitle = scrubSecrets(session.title);
+    const rawSnippet = isHumanNarrativeText(scrubbedTitle, repeatedPrefixes)
+      ? session.title
+      : fallbackLabel;
     return {
       time: session.time,
       source: session.source,
@@ -86,7 +93,10 @@ function selectUpToSixBeats(cluster: NormalizedSession[]): NightBeat[] {
   });
 }
 
-export function computeLongestNight(sessions: NormalizedSession[]): LongestNight {
+export function computeLongestNight(
+  sessions: NormalizedSession[],
+  repeatedPrefixes?: ReadonlySet<string>
+): LongestNight {
   const empty: LongestNight = {
     date: "",
     window: "",
@@ -99,8 +109,9 @@ export function computeLongestNight(sessions: NormalizedSession[]): LongestNight
     beats: []
   };
 
+  const prefixes = repeatedPrefixes ?? buildSessionTemplatePrefixes(sessions);
   const lateNarrative = sessions.filter(
-    (s) => isHumanNarrativeSession(s) && (s.hour >= 22 || s.hour < 6)
+    (s) => isHumanNarrativeSession(s, prefixes) && (s.hour >= 22 || s.hour < 6)
   );
   const lateHuman = sessions.filter((s) => isHumanSession(s) && (s.hour >= 22 || s.hour < 6));
   const lateSessions =
@@ -226,14 +237,18 @@ export function computeLongestNight(sessions: NormalizedSession[]): LongestNight
     agents: Array.from(agentSet).sort(),
     sessions: best.sessions.length,
     messages: best.totalMessages,
-    beats: selectUpToSixBeats(best.sessions)
+    beats: selectUpToSixBeats(best.sessions, prefixes)
   };
 }
 
-export function computeLostPrototypes(sessions: NormalizedSession[]): LostPrototype[] {
+export function computeLostPrototypes(
+  sessions: NormalizedSession[],
+  repeatedPrefixes?: ReadonlySet<string>
+): LostPrototype[] {
   if (sessions.length === 0) {
     return [];
   }
+  const prefixes = repeatedPrefixes ?? buildSessionTemplatePrefixes(sessions);
   const latestMs = sessions[sessions.length - 1].startedAtMs;
   const byProject = new Map<string, NormalizedSession[]>();
   for (const session of sessions) {
@@ -262,8 +277,12 @@ export function computeLostPrototypes(sessions: NormalizedSession[]): LostProtot
       continue;
     }
     const sources = Array.from(new Set(list.map((s) => s.source))).sort();
-    const openingSession = list.find(isHumanNarrativeSession) ?? list.find(isHumanSession) ?? first;
-    const openingText = isHumanNarrativeText(openingSession.title)
+    const openingSession =
+      list.find((s) => isHumanNarrativeSession(s, prefixes)) ??
+      list.find(isHumanSession) ??
+      first;
+    const scrubbedTitle = scrubSecrets(openingSession.title);
+    const openingText = isHumanNarrativeText(scrubbedTitle, prefixes)
       ? openingSession.title
       : `${openingSession.source} · ${openingSession.messageCount} msgs`;
     results.push({
@@ -289,17 +308,22 @@ export function computeLostPrototypes(sessions: NormalizedSession[]): LostProtot
     .slice(0, 6);
 }
 
-export function computeUnfinishedQ4(sessions: NormalizedSession[]): UnfinishedThread[] {
+export function computeUnfinishedQ4(
+  sessions: NormalizedSession[],
+  repeatedPrefixes?: ReadonlySet<string>
+): UnfinishedThread[] {
   const q4 = sessions.filter((s) => s.monthIndex >= 9);
   if (q4.length === 0) {
     return [];
   }
-  const humanNarrativeQ4 = q4.filter(isHumanNarrativeSession);
+  const prefixes = repeatedPrefixes ?? buildSessionTemplatePrefixes(sessions);
+  const humanNarrativeQ4 = q4.filter((s) => isHumanNarrativeSession(s, prefixes));
+  const humanQ4 = q4.filter(isHumanSession);
   const basePool =
     humanNarrativeQ4.length > 0
       ? humanNarrativeQ4
-      : q4.filter(isHumanSession).length > 0
-        ? q4.filter(isHumanSession)
+      : humanQ4.length > 0
+        ? humanQ4
         : q4;
   const candidates = basePool.filter((s) => s.messageCount >= 4 || OPEN_THREAD_PATTERN.test(s.title));
   const pool = candidates.length > 0 ? candidates : basePool;
@@ -312,17 +336,20 @@ export function computeUnfinishedQ4(sessions: NormalizedSession[]): UnfinishedTh
         a.id.localeCompare(b.id)
     )
     .slice(0, 6)
-    .map((session) => ({
-      project: session.project,
-      date: session.date,
-      source: session.source,
-      title: truncateScrubbed(
-        isHumanNarrativeText(session.title)
-          ? session.title
-          : `${session.source} · ${session.messageCount} msgs`,
-        140
-      ),
-      messages: session.messageCount,
-      session_id: session.id
-    }));
+    .map((session) => {
+      const scrubbedTitle = scrubSecrets(session.title);
+      return {
+        project: session.project,
+        date: session.date,
+        source: session.source,
+        title: truncateScrubbed(
+          isHumanNarrativeText(scrubbedTitle, prefixes)
+            ? session.title
+            : `${session.source} · ${session.messageCount} msgs`,
+          140
+        ),
+        messages: session.messageCount,
+        session_id: session.id
+      };
+    });
 }

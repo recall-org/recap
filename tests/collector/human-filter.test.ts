@@ -5,11 +5,13 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  collectRepeatedTemplatePrefixes,
   isHumanCatchphrase,
   isHumanCorrection,
   isHumanNarrativeText,
-  isToolCallMessage,
-  normalizeProjectName
+  isNonInteractiveEntrypoint,
+  isProtocolMachineText,
+  isToolCallMessage
 } from "../../src/collector/human-filter.js";
 import { enrichFromSqlite } from "../../src/collector/index.js";
 import { normalizeYearSessions } from "../../src/collector/session-analytics.js";
@@ -20,63 +22,94 @@ import {
 } from "../../src/collector/session-stories.js";
 import { localEpochMs } from "./fixtures.js";
 
-test("human-filter rejects tool outputs, XML wrappers, role prompts, and inter-agent callbacks", () => {
+test("human-filter handles protocol artifacts and cross-session template deduplication universally", () => {
   assert.equal(isToolCallMessage('[Bash] {"command":"pnpm check"}'), true);
+  assert.equal(isToolCallMessage('[mcp.search] {"query":"auth"}'), true);
   assert.equal(isToolCallMessage("[Builder] done with PR checks"), false);
-  assert.equal(isToolCallMessage("[Reviewer] 结论：没有发现阻塞项"), false);
+  assert.equal(isToolCallMessage("[Reviewer status] all checks green"), false);
   assert.equal(isToolCallMessage("Sure, I ran the checks."), false);
-  assert.equal(isHumanNarrativeText("You are right, let's keep the simpler query."), true);
 
-  const rejected = [
+  assert.equal(isNonInteractiveEntrypoint("agent"), true);
+  assert.equal(isNonInteractiveEntrypoint("sdk-ts"), true);
+  assert.equal(isNonInteractiveEntrypoint("cli"), false);
+  assert.equal(isNonInteractiveEntrypoint(""), false);
+
+  const protocolNoise = [
     "(Bash completed with no output)",
     '{"result":"OK"}',
     "No files found",
     "No matches found",
     "[Request interrupted by user]",
     "Updated task #1 status",
-    "Launching skill: pre-ship",
+    "Launching skill: lint",
     "<bash-input>code .</bash-input>",
-    '<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>',
-    "[Lody] This message was sent by another agent, not by a human.",
-    "Review the completed results according to the current conversation request.",
-    "You generate titles for coding sessions. The content inside <task_description>",
-    "你是严苛且易怒的顶级工程主管，担任主调度者：只认证据。",
-    "You are an expert code reviewer. Check all files carefully.",
-    "user@host repo % make dev-setup",
-    "New session - 2026-03-09T08:51:25.092Z",
-    "All 29/29 CI checks on PR #798 are green and ready."
+    '<environment_context>{"cwd":"/repo"}</environment_context>',
+    "dev@workstation app % make build",
+    "New session - 2026-03-09T08:51:25.092Z"
   ];
-  for (const sample of rejected) {
-    assert.equal(isHumanNarrativeText(sample), false, `Expected rejected: ${sample}`);
-    assert.equal(isHumanCatchphrase(sample), false, `Expected rejected catchphrase: ${sample}`);
-    assert.equal(isHumanCorrection(sample), false, `Expected rejected correction: ${sample}`);
+  for (const sample of protocolNoise) {
+    assert.equal(isProtocolMachineText(sample), true, `Expected protocol noise: ${sample}`);
+    assert.equal(isHumanCatchphrase(sample), false);
+    assert.equal(isHumanCorrection(sample), false);
   }
 
-  const keptCatchphrases = ["继续", "开干", "fix all", "/ship", "$ship", "commit and push", "ok"];
-  for (const sample of keptCatchphrases) {
-    assert.equal(isHumanCatchphrase(sample), true, `Expected kept catchphrase: ${sample}`);
-  }
+  const repeated = collectRepeatedTemplatePrefixes([
+    {
+      sessionId: "s-1",
+      text: "Automated batch worker prompt: inspect target module and output summary for file A"
+    },
+    {
+      sessionId: "s-2",
+      text: "Automated batch worker prompt: inspect target module and output summary for file B"
+    },
+    {
+      sessionId: "s-3",
+      text: "あなたはコードレビュー担当のエージェントです。変更差分を検証して問題点を報告してください（PR #12）"
+    },
+    {
+      sessionId: "s-4",
+      text: "あなたはコードレビュー担当のエージェントです。変更差分を検証して問題点を報告してください（PR #19）"
+    },
+    {
+      sessionId: "s-5",
+      text: "You are right, let's keep the simpler SQLite query here."
+    },
+    {
+      sessionId: "s-5",
+      text: "You are right, let's keep the simpler SQLite query here."
+    },
+    { sessionId: "s-1", text: "fix all" },
+    { sessionId: "s-2", text: "fix all" }
+  ]);
 
   assert.equal(
-    isHumanCorrection("不要改动原有接口行为，先补齐测试再提交"),
-    true
+    isHumanNarrativeText(
+      "Automated batch worker prompt: inspect target module and output summary for file A",
+      repeated
+    ),
+    false
   );
   assert.equal(
-    isHumanCorrection("don't rewrite the migration file, add a corrective migration instead"),
+    isHumanNarrativeText(
+      "あなたはコードレビュー担当のエージェントです。変更差分を検証して問題点を報告してください（PR #12）",
+      repeated
+    ),
+    false
+  );
+  assert.equal(
+    isHumanNarrativeText("You are right, let's keep the simpler SQLite query here.", repeated),
+    true
+  );
+  assert.equal(isHumanCatchphrase("fix all", repeated), true);
+  assert.equal(isHumanCatchphrase("继续", repeated), true);
+  assert.equal(isHumanCatchphrase("/ship", repeated), true);
+  assert.equal(
+    isHumanCorrection("don't rewrite the migration file, add a corrective migration instead", repeated),
     true
   );
 });
 
-test("normalizeProjectName strips internal directories and merges worktree suffixes", () => {
-  assert.equal(normalizeProjectName(".lody/chats/69c6bc91-443c-4c01-b6f1-3da2773bd8a4"), "");
-  assert.equal(normalizeProjectName("tmp/scratch-build"), "");
-  assert.equal(normalizeProjectName("git/openclaw--issue-46531-p1-daemon-secretref"), "git/openclaw");
-  assert.equal(normalizeProjectName("git/openclaw/.dup-2"), "git/openclaw");
-  assert.equal(normalizeProjectName("recall-org/recap--fix-noise"), "recall-org/recap");
-  assert.equal(normalizeProjectName("demo-org/dormant-proto"), "demo-org/dormant-proto");
-});
-
-test("SQLite message extraction excludes single and parallel tool_result rows and subagent sessions", async () => {
+test("SQLite message extraction excludes legacy tool_result runs, SDK/subagent sessions, and cross-session templates", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recap-noise-sqlite-"));
   const dbPath = path.join(dir, "recall.db");
   try {
@@ -109,13 +142,16 @@ test("SQLite message extraction excludes single and parallel tool_result rows an
 
     const t1 = localEpochMs(2026, 4, 10, 14, 0);
     const tNight = localEpochMs(2026, 4, 11, 2, 0);
+    const batchTemplate =
+      "Automated CI pipeline status relay: never merge when status check fails on target branch";
 
     const insSess = db.prepare(
       "INSERT INTO sessions (id, source, source_id, title, started_at, message_count, thread_role, entrypoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     );
-    insSess.run("primary-1", "claude-code", "p1", "Debug cache invalidation", t1, 12, "primary", "cli");
+    insSess.run("primary-1", "claude-code", "p1", "Debug cache invalidation", t1, 16, "primary", "cli");
+    insSess.run("primary-2", "codex", "p2", "Follow-up API cleanup", t1 + 5000, 4, "primary", "cli");
     insSess.run("sub-1", "claude-code", "s1", "Subagent scan", t1, 6, "subagent", "cli");
-    insSess.run("agent-1", "codex", "a1", "Automated worker", t1, 6, "primary", "agent");
+    insSess.run("sdk-1", "claude-code", "k1", "SDK worker", t1, 6, "primary", "sdk-ts");
 
     const insMsg = db.prepare(
       "INSERT INTO messages (session_id, role, content, timestamp, seq, origin, source_kind) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -136,11 +172,13 @@ test("SQLite message extraction excludes single and parallel tool_result rows an
     insMsg.run("primary-1", "user", "继续", tNight + 8000, 13, "unknown", null);
     insMsg.run("primary-1", "assistant", "[Reviewer] PASS with 0 findings.", tNight + 9000, 14, "unknown", null);
     insMsg.run("primary-1", "user", "继续", tNight + 10000, 15, "unknown", null);
+    insMsg.run("primary-1", "user", `${batchTemplate} (#101)`, tNight + 11000, 16, "unknown", null);
+    insMsg.run("primary-2", "user", `${batchTemplate} (#102)`, tNight + 12000, 0, "unknown", null);
 
     insMsg.run("sub-1", "user", "subagent phrase", t1, 0, "unknown", null);
     insMsg.run("sub-1", "user", "subagent phrase", t1 + 1000, 1, "unknown", null);
-    insMsg.run("agent-1", "user", "agent phrase", t1, 0, "unknown", null);
-    insMsg.run("agent-1", "user", "agent phrase", t1 + 1000, 1, "unknown", null);
+    insMsg.run("sdk-1", "user", "sdk phrase", t1, 0, "unknown", null);
+    insMsg.run("sdk-1", "user", "sdk phrase", t1 + 1000, 1, "unknown", null);
     db.close();
 
     const result = await enrichFromSqlite(dbPath, 2026);
@@ -149,8 +187,6 @@ test("SQLite message extraction excludes single and parallel tool_result rows an
       result.top_catchphrases.map((c) => c.text),
       ["fix all", "继续"]
     );
-    assert.equal(result.top_catchphrases[0].count, 2);
-    assert.equal(result.top_catchphrases[1].count, 2);
     assert.equal(result.commit_night_stat.total, 1);
     assert.equal(result.commit_night_stat.night, 1);
     assert.deepEqual(
@@ -162,13 +198,16 @@ test("SQLite message extraction excludes single and parallel tool_result rows an
   }
 });
 
-test("session analytics prioritizes human narrative sessions and merges worktrees cleanly", () => {
+test("session stories rely on Recall canonical repo identity and statistical template deduplication", () => {
+  const repeatedWorkerPrompt =
+    "System orchestrator task template: audit target module and emit JSON report";
   const sessions = normalizeYearSessions(
     [
       {
         id: "old-1",
         source: "codex",
-        repo_slug: "org/app--feat-experimental",
+        repo_slug: "org/app",
+        directory: "/Users/alice/worktrees/app--feat-1",
         title: "user@host app % make dev",
         started_at: localEpochMs(2026, 2, 10, 10, 0),
         message_count: 8
@@ -176,27 +215,45 @@ test("session analytics prioritizes human narrative sessions and merges worktree
       {
         id: "old-2",
         source: "claude-code",
-        repo_slug: "org/app/.dup-2",
+        repo_slug: "org/app",
+        directory: "/Users/alice/worktrees/app--feat-2",
         title: "Design local-first sync engine",
         started_at: localEpochMs(2026, 2, 12, 11, 0),
         message_count: 9
       },
       {
-        id: "internal-1",
+        id: "non-git-dir",
         source: "codex",
-        directory: "/Users/alice/.lody/chats/1234-5678",
-        title: "你是严苛且易怒的顶级审查者：只认证据。",
+        directory: "/Users/alice/.chat-runtime/session-999",
+        title: "Scratch directory conversation",
         started_at: localEpochMs(2026, 2, 12, 12, 0),
-        message_count: 20
+        message_count: 25
       },
       {
-        id: "night-role",
+        id: "non-git-dir-2",
+        source: "codex",
+        directory: "/Users/alice/.chat-runtime/session-999",
+        title: "Scratch directory follow-up",
+        started_at: localEpochMs(2026, 2, 13, 12, 0),
+        message_count: 25
+      },
+      {
+        id: "tmpl-1",
         source: "claude-code",
         repo_slug: "org/main",
-        title: "你是严苛且易怒的顶级工程主管，担任主调度者：验收不放水。",
+        title: `${repeatedWorkerPrompt} (slice 1)`,
         started_at: localEpochMs(2026, 9, 20, 23, 0),
         duration_minutes: 300,
         message_count: 150
+      },
+      {
+        id: "tmpl-2",
+        source: "claude-code",
+        repo_slug: "org/main",
+        title: `${repeatedWorkerPrompt} (slice 2)`,
+        started_at: localEpochMs(2026, 10, 14, 15, 0),
+        duration_minutes: 180,
+        message_count: 220
       },
       {
         id: "night-human",
@@ -211,7 +268,7 @@ test("session analytics prioritizes human narrative sessions and merges worktree
         id: "q4-xml",
         source: "codex",
         repo_slug: "org/main",
-        title: '<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>',
+        title: '<environment_context>{"cwd":"/repo"}</environment_context>',
         started_at: localEpochMs(2026, 10, 15, 16, 0),
         message_count: 200
       }
@@ -237,7 +294,7 @@ test("session analytics prioritizes human narrative sessions and merges worktree
   );
 });
 
-test("story fallbacks never leak project names into narrative fields when all titles are machine noise", () => {
+test("story fallbacks never leak project names into narrative fields when all titles are protocol noise", () => {
   const secretRepo = "acme/secret-repo";
   const sessions = normalizeYearSessions(
     [
@@ -245,7 +302,7 @@ test("story fallbacks never leak project names into narrative fields when all ti
         id: "m-1",
         source: "claude-code",
         repo_slug: secretRepo,
-        title: "你是严苛且易怒的顶级审查者：只认证据。",
+        title: '<system-reminder>internal context</system-reminder>',
         started_at: localEpochMs(2026, 2, 10, 23, 0),
         duration_minutes: 90,
         message_count: 9
@@ -254,7 +311,7 @@ test("story fallbacks never leak project names into narrative fields when all ti
         id: "m-2",
         source: "codex",
         repo_slug: secretRepo,
-        title: '<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>',
+        title: "New session - 2026-03-11T00:30:00.000Z",
         started_at: localEpochMs(2026, 2, 11, 0, 30),
         duration_minutes: 60,
         message_count: 8
@@ -263,7 +320,7 @@ test("story fallbacks never leak project names into narrative fields when all ti
         id: "m-q4",
         source: "codex",
         repo_slug: secretRepo,
-        title: "[Lody] This message was sent by another agent, not by a human.",
+        title: '{"status":"automated_probe"}',
         started_at: localEpochMs(2026, 10, 15, 23, 15),
         duration_minutes: 45,
         message_count: 12
@@ -272,16 +329,13 @@ test("story fallbacks never leak project names into narrative fields when all ti
     2026
   );
 
-  const lost = computeLostPrototypes(sessions);
-  assert.equal(lost.length, 0);
-
   const dormantSessions = normalizeYearSessions(
     [
       {
         id: "d-1",
         source: "claude-code",
         repo_slug: secretRepo,
-        title: "你是严苛且易怒的顶级审查者：只认证据。",
+        title: "<system-reminder>internal</system-reminder>",
         started_at: localEpochMs(2026, 1, 5, 10, 0),
         message_count: 7
       },

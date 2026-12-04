@@ -6,9 +6,11 @@ import type {
   PromptCompression
 } from "../contracts/payload.js";
 import {
+  collectRepeatedTemplatePrefixes,
   isHumanCatchphrase,
   isHumanCorrection,
-  isHumanNarrativeText
+  isHumanNarrativeText,
+  isProtocolMachineText
 } from "./human-filter.js";
 import { roundOneDecimal, toNonNegativeInt } from "./metrics.js";
 import { normalizeTimestampMs } from "./recall-cli.js";
@@ -39,6 +41,7 @@ export interface SqliteMessagesResult {
   commit_night_stat: CommitNightStat;
   operator_corrections: OperatorCorrection[];
   prompt_compression: PromptCompression[];
+  repeated_template_prefixes: string[];
 }
 
 const COMMIT_PROMPT_PATTERN =
@@ -117,7 +120,8 @@ export function extractSqliteMessages(
       night_catchphrases,
       commit_night_stat,
       operator_corrections,
-      prompt_compression
+      prompt_compression,
+      repeated_template_prefixes: []
     };
   }
 
@@ -135,7 +139,8 @@ export function extractSqliteMessages(
       night_catchphrases,
       commit_night_stat,
       operator_corrections,
-      prompt_compression
+      prompt_compression,
+      repeated_template_prefixes: []
     };
   }
 
@@ -146,16 +151,16 @@ export function extractSqliteMessages(
   const hasEntrypoint = sessionCols.has("entrypoint");
 
   const originFilter = hasOrigin
-    ? "AND (origin IS NULL OR origin NOT IN ('context', 'automation', 'tool', 'system'))"
+    ? "AND (origin IS NULL OR lower(origin) NOT IN ('context', 'automation', 'tool', 'system'))"
     : "";
   const sourceKindFilter = hasSourceKind
-    ? "AND (source_kind IS NULL OR source_kind NOT IN ('tool_result', 'tool', 'system', 'context', 'automation'))"
+    ? "AND (source_kind IS NULL OR lower(source_kind) NOT IN ('tool_result', 'tool', 'system', 'context', 'automation'))"
     : "";
   const threadRoleFilter = hasThreadRole
-    ? "AND (s.thread_role IS NULL OR s.thread_role != 'subagent')"
+    ? "AND (s.thread_role IS NULL OR lower(s.thread_role) != 'subagent')"
     : "";
   const entrypointFilter = hasEntrypoint
-    ? "AND (s.entrypoint IS NULL OR s.entrypoint != 'agent')"
+    ? "AND (s.entrypoint IS NULL OR lower(s.entrypoint) NOT IN ('agent', 'sdk', 'sdk-ts', 'sdk-py', 'sdk-cli', 'headless', 'automation'))"
     : "";
   const originSelect = hasOrigin ? "m.origin" : "NULL";
   const sourceKindSelect = hasSourceKind ? "m.source_kind" : "NULL";
@@ -179,7 +184,12 @@ export function extractSqliteMessages(
                m.seq * 2 + (
                  CASE
                    WHEN substr(ltrim(m.content), 1, 1) = '['
-                     AND instr(substr(ltrim(m.content), 1, 50), '] {') > 1
+                     AND instr(substr(ltrim(m.content), 1, 50), '] {') > 2
+                     AND substr(
+                       ltrim(m.content),
+                       2,
+                       instr(substr(ltrim(m.content), 1, 50), '] {') - 2
+                     ) NOT GLOB '*[^A-Za-z0-9_.:-]*'
                    THEN 1
                    ELSE 0
                  END
@@ -222,6 +232,44 @@ export function extractSqliteMessages(
     started_at: unknown;
   }>;
 
+  interface PreparedRow {
+    sessionId: string;
+    scrubbed: string;
+    rawLen: number;
+    ts: number;
+    seq: number;
+    source: string;
+  }
+
+  const preparedRows: PreparedRow[] = [];
+  for (const row of msgRows) {
+    const rawContent = typeof row.content === "string" ? row.content : "";
+    const collapsedRaw = rawContent.replace(/\s+/g, " ").trim();
+    if (isProtocolMachineText(collapsedRaw)) {
+      continue;
+    }
+    const ts = normalizeTimestampMs(row.timestamp) ?? normalizeTimestampMs(row.started_at);
+    if (!isInTargetYear(ts, bounds.year)) {
+      continue;
+    }
+    const scrubbed = scrubSecrets(collapsedRaw).replace(/\s+/g, " ").trim();
+    if (isProtocolMachineText(scrubbed)) {
+      continue;
+    }
+    preparedRows.push({
+      sessionId: typeof row.session_id === "string" ? row.session_id : "",
+      scrubbed,
+      rawLen: toNonNegativeInt(typeof row.content_len === "number" ? row.content_len : Number(row.content_len)),
+      ts,
+      seq: toNonNegativeInt(typeof row.seq === "number" ? row.seq : Number(row.seq)),
+      source: typeof row.source === "string" ? row.source.trim() : "unknown"
+    });
+  }
+
+  const repeatedTemplatePrefixes = collectRepeatedTemplatePrefixes(
+    preparedRows.map((item) => ({ sessionId: item.sessionId, text: item.scrubbed }))
+  );
+
   const quarterLengths: number[][] = [[], [], [], []];
   let commitTotal = 0;
   let commitNight = 0;
@@ -236,43 +284,28 @@ export function extractSqliteMessages(
   const seenCorrectionKeys = new Set<string>();
   const correctionCandidates: Array<OperatorCorrection & { ts: number }> = [];
 
-  for (const row of msgRows) {
-    const rawContent = typeof row.content === "string" ? row.content : "";
-    const collapsedRaw = rawContent.replace(/\s+/g, " ").trim();
-    if (!isHumanNarrativeText(collapsedRaw)) {
-      continue;
-    }
-    const ts = normalizeTimestampMs(row.timestamp) ?? normalizeTimestampMs(row.started_at);
-    if (!isInTargetYear(ts, bounds.year)) {
+  for (const item of preparedRows) {
+    if (!isHumanNarrativeText(item.scrubbed, repeatedTemplatePrefixes)) {
       continue;
     }
 
-    const scrubbed = scrubSecrets(collapsedRaw).replace(/\s+/g, " ").trim();
-    if (!isHumanNarrativeText(scrubbed)) {
-      continue;
-    }
-
-    const dateObj = new Date(ts);
+    const dateObj = new Date(item.ts);
     const hour = dateObj.getHours();
     const quarterIdx = Math.floor(dateObj.getMonth() / 3);
     const isNight = hour >= 0 && hour < 6;
-    const source = typeof row.source === "string" ? row.source.trim() : "unknown";
-    const sessionId = typeof row.session_id === "string" ? row.session_id : "";
-    const seq = toNonNegativeInt(typeof row.seq === "number" ? row.seq : Number(row.seq));
 
-    const rawLen = toNonNegativeInt(typeof row.content_len === "number" ? row.content_len : Number(row.content_len));
-    const effectiveLen = rawLen > 512 ? rawLen : scrubbed.length;
+    const effectiveLen = item.rawLen > 512 ? item.rawLen : item.scrubbed.length;
     quarterLengths[quarterIdx].push(effectiveLen);
 
-    if (COMMIT_PROMPT_PATTERN.test(scrubbed)) {
+    if (COMMIT_PROMPT_PATTERN.test(item.scrubbed)) {
       commitTotal += 1;
       if (isNight) {
         commitNight += 1;
       }
     }
 
-    if (rawLen <= 512 && isHumanCatchphrase(scrubbed)) {
-      const key = normalizeCatchphraseKey(scrubbed);
+    if (item.rawLen <= 512 && isHumanCatchphrase(item.scrubbed, repeatedTemplatePrefixes)) {
+      const key = normalizeCatchphraseKey(item.scrubbed);
       if (key.length >= 2) {
         let bucket = phraseBuckets.get(key);
         if (!bucket) {
@@ -288,23 +321,30 @@ export function extractSqliteMessages(
         if (isNight) {
           bucket.nightCount += 1;
         }
-        bucket.sources.set(source, (bucket.sources.get(source) ?? 0) + 1);
-        bucket.displayCounts.set(scrubbed, (bucket.displayCounts.get(scrubbed) ?? 0) + 1);
+        bucket.sources.set(item.source, (bucket.sources.get(item.source) ?? 0) + 1);
+        bucket.displayCounts.set(
+          item.scrubbed,
+          (bucket.displayCounts.get(item.scrubbed) ?? 0) + 1
+        );
       }
     }
 
-    if (rawLen <= 512 && isHumanCorrection(scrubbed) && CORRECTION_PATTERN.test(scrubbed)) {
-      const corrKey = scrubbed.toLowerCase();
+    if (
+      item.rawLen <= 512 &&
+      isHumanCorrection(item.scrubbed, repeatedTemplatePrefixes) &&
+      CORRECTION_PATTERN.test(item.scrubbed)
+    ) {
+      const corrKey = item.scrubbed.toLowerCase();
       if (!seenCorrectionKeys.has(corrKey)) {
         seenCorrectionKeys.add(corrKey);
         correctionCandidates.push({
-          id: `${sessionId}:${seq}`,
-          text: truncateScrubbed(scrubbed, 200),
-          source,
-          date: formatLocalDate(ts),
-          session_id: sessionId,
-          seq,
-          ts
+          id: `${item.sessionId}:${item.seq}`,
+          text: truncateScrubbed(item.scrubbed, 200),
+          source: item.source,
+          date: formatLocalDate(item.ts),
+          session_id: item.sessionId,
+          seq: item.seq,
+          ts: item.ts
         });
       }
     }
@@ -406,6 +446,7 @@ export function extractSqliteMessages(
     night_catchphrases,
     commit_night_stat,
     operator_corrections,
-    prompt_compression
+    prompt_compression,
+    repeated_template_prefixes: Array.from(repeatedTemplatePrefixes)
   };
 }

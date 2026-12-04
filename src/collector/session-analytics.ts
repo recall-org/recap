@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import type {
   PromptCompression,
   PromptEcho,
@@ -7,9 +5,10 @@ import type {
   RepoStat
 } from "../contracts/payload.js";
 import {
+  collectRepeatedTemplatePrefixes,
   isHumanNarrativeText,
-  isToolCallMessage,
-  normalizeProjectName
+  isNonInteractiveEntrypoint,
+  isToolCallMessage
 } from "./human-filter.js";
 import {
   type SourceAggregateInput,
@@ -46,12 +45,27 @@ export interface NormalizedSession {
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
 
-export function isHumanSession(session: NormalizedSession): boolean {
-  return session.threadRole !== "subagent" && session.entrypoint !== "agent";
+export function buildSessionTemplatePrefixes(sessions: NormalizedSession[]): Set<string> {
+  return collectRepeatedTemplatePrefixes(
+    sessions.map((session) => ({
+      sessionId: session.id,
+      text: scrubSecrets(session.title)
+    }))
+  );
 }
 
-export function isHumanNarrativeSession(session: NormalizedSession): boolean {
-  return isHumanSession(session) && isHumanNarrativeText(session.title);
+export function isHumanSession(session: NormalizedSession): boolean {
+  return session.threadRole !== "subagent" && !isNonInteractiveEntrypoint(session.entrypoint);
+}
+
+export function isHumanNarrativeSession(
+  session: NormalizedSession,
+  repeatedPrefixes?: ReadonlySet<string>
+): boolean {
+  return (
+    isHumanSession(session) &&
+    isHumanNarrativeText(scrubSecrets(session.title), repeatedPrefixes)
+  );
 }
 
 function formatLocalDate(ms: number): string {
@@ -70,29 +84,13 @@ function formatLocalTime(ms: number): string {
 }
 
 function resolveSessionProject(record: RecallSessionRecord): string {
-  const candidates = [record.repo_slug, record.repo_name, record.project];
+  const candidates = [record.repo_slug, record.repo_name];
   for (const candidate of candidates) {
     if (typeof candidate === "string" && candidate.trim().length > 0) {
-      const normalized = normalizeProjectName(sanitizeFilePath(candidate));
-      if (normalized.length > 0) {
-        return normalized;
+      const cleaned = scrubSecrets(sanitizeFilePath(candidate)).replace(/^\/+|\/+$/g, "");
+      if (cleaned.length > 0 && cleaned !== "." && cleaned.toLowerCase() !== "unknown") {
+        return cleaned;
       }
-    }
-  }
-  const dirCandidate =
-    record.directory ??
-    (Array.isArray(record.locations)
-      ? record.locations.find((loc) => typeof loc.directory === "string" && loc.directory.trim().length > 0)
-          ?.directory
-      : undefined);
-  if (typeof dirCandidate === "string" && dirCandidate.trim().length > 0) {
-    const cleaned = sanitizeFilePath(dirCandidate);
-    if (normalizeProjectName(cleaned).length === 0) {
-      return "";
-    }
-    const base = normalizeProjectName(path.posix.basename(cleaned));
-    if (base.length > 0) {
-      return base;
     }
   }
   return "";
@@ -184,7 +182,10 @@ export function normalizeYearSessions(records: RecallSessionRecord[], year: numb
   return result;
 }
 
-function pickUserPromptFromMessages(messages: RecallSessionMessage[] | undefined): string {
+function pickUserPromptFromMessages(
+  messages: RecallSessionMessage[] | undefined,
+  repeatedPrefixes?: ReadonlySet<string>
+): string {
   if (!Array.isArray(messages) || messages.length === 0) {
     return "";
   }
@@ -220,7 +221,7 @@ function pickUserPromptFromMessages(messages: RecallSessionMessage[] | undefined
     if (collapsed.length === 0) {
       continue;
     }
-    if (isHumanNarrativeText(collapsed)) {
+    if (isHumanNarrativeText(scrubSecrets(collapsed), repeatedPrefixes)) {
       return collapsed;
     }
     nonToolUserMessages.push(collapsed);
@@ -231,7 +232,8 @@ function pickUserPromptFromMessages(messages: RecallSessionMessage[] | undefined
 export async function resolvePromptEcho(
   session: NormalizedSession | undefined,
   recallBin: string | undefined,
-  cache: Map<string, string>
+  cache: Map<string, string>,
+  repeatedPrefixes?: ReadonlySet<string>
 ): Promise<PromptEcho> {
   if (!session) {
     return { date: "", time: "", source: "", text: "", session_id: "", project: "" };
@@ -240,7 +242,7 @@ export async function resolvePromptEcho(
   if (rawPrompt === undefined) {
     try {
       const shown = await runRecallSessionShow(session.id, { recallBin, maxChars: 2000 });
-      const extracted = pickUserPromptFromMessages(shown.messages);
+      const extracted = pickUserPromptFromMessages(shown.messages, repeatedPrefixes);
       rawPrompt = extracted.length > 0 ? extracted : session.title;
     } catch {
       rawPrompt = session.title;
@@ -270,10 +272,14 @@ function computeMedian(values: number[]): number {
   return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-export function computeFallbackPromptCompression(sessions: NormalizedSession[]): PromptCompression[] {
+export function computeFallbackPromptCompression(
+  sessions: NormalizedSession[],
+  repeatedPrefixes?: ReadonlySet<string>
+): PromptCompression[] {
+  const prefixes = repeatedPrefixes ?? buildSessionTemplatePrefixes(sessions);
   const buckets: number[][] = [[], [], [], []];
   for (const session of sessions) {
-    if (!isHumanNarrativeSession(session)) {
+    if (!isHumanNarrativeSession(session, prefixes)) {
       continue;
     }
     const cleaned = scrubSecrets(session.title).replace(/\s+/g, " ").trim();
