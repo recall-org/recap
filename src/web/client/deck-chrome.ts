@@ -1,20 +1,19 @@
 export const CLIENT_DECK_CHROME = String.raw`  function renderDemoCalloutHtml(isReport) {
-    const inlineCmd =
-      '<button type="button" class="demo-inline-cmd" data-copy-usage="1" title="' +
-      t("点击复制导出命令", "Click to copy export command") + '">' +
-      esc(USAGE_EXPORT_CMD) + "</button>";
     return (
       '<div class="demo-callout ' + (isReport ? "is-report" : "") + '" data-demo-drop="1">' +
         '<div class="demo-callout-copy">' +
           '<span class="demo-badge-line">● ' + t("示例模式 · 100% 本地预览（0 字节上传）", "DEMO MODE · 100% LOCAL PREVIEW (0 BYTES UPLOADED)") + "</span>" +
           '<span class="demo-sub-line">' + t(
-            "运行 <code>" + CLI_CMD + "</code> 生成完整 8 页回忆；或先执行 " + inlineCmd + " 再拖入或导入：",
-            "Run <code>" + CLI_CMD + "</code> for full 8-card stories, or run " + inlineCmd + " and drop it here:"
+            "本地 CLI 生成完整 8 页；或点下方命令复制导出后拖入：",
+            "Run local CLI for all 8 cards, or copy command to export &amp; drop:"
           ) + "</span>" +
+          '<button type="button" class="demo-export-bar" data-copy-usage="1" title="' + esc(USAGE_EXPORT_CMD) + '">' +
+            '<span class="demo-export-code">' + esc(USAGE_EXPORT_CMD) + "</span>" +
+            '<span class="demo-export-tag">' + t("复制", "Copy") + "</span>" +
+          "</button>" +
         "</div>" +
         '<div class="demo-actions">' +
           '<button type="button" class="demo-cmd-btn" data-copy-cli="1">⌘ ' + CLI_CMD + "</button>" +
-          '<button type="button" class="demo-cmd-btn is-secondary" data-copy-usage="1" title="' + esc(USAGE_EXPORT_CMD) + '">' + t("⌘ 复制导出命令", "⌘ Copy export cmd") + "</button>" +
           '<button type="button" class="demo-drop-btn" data-pick-usage="1">' + t("导入本地 usage.json 预览", "Drop local usage.json") + "</button>" +
         "</div>" +
       "</div>"

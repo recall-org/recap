@@ -408,22 +408,30 @@ button { font: inherit; cursor: pointer; }
   margin-top: 8px;
 }
 
+#recap-demo-slot {
+  width: 100%;
+  max-width: 430px;
+}
 .demo-callout {
   width: 100%;
-  max-width: 560px;
+  max-width: 430px;
   background-color: var(--card);
   border: 1px dashed var(--accent);
   border-radius: 16px;
-  padding: 9px 13px;
+  padding: 8px 11px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 .demo-callout.is-report {
   max-width: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
   padding: 12px 16px;
   border-radius: 16px;
 }
@@ -434,7 +442,7 @@ button { font: inherit; cursor: pointer; }
 .demo-callout-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 .demo-badge-line {
@@ -447,32 +455,64 @@ button { font: inherit; cursor: pointer; }
   color: var(--accent);
 }
 .demo-sub-line {
-  font-size: 11.5px;
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 1.4;
   color: var(--ink-soft);
 }
-.demo-inline-cmd {
+.demo-export-bar {
   appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 7px;
   border: 1px solid var(--rule-strong);
-  background-color: var(--card-elev);
+  background-color: var(--card-soft);
   color: var(--ink);
-  border-radius: 5px;
-  padding: 1px 5px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
   cursor: pointer;
+  text-align: left;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
-.demo-inline-cmd:hover {
+.demo-export-bar:hover {
   border-color: var(--accent);
   background-color: var(--accent-bg);
 }
+.demo-callout.is-report .demo-export-bar {
+  width: auto;
+  align-self: flex-start;
+}
+.demo-export-code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.demo-export-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .demo-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+}
+.demo-callout.is-report .demo-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  width: auto;
 }
 .demo-cmd-btn {
   appearance: none;
@@ -484,15 +524,8 @@ button { font: inherit; cursor: pointer; }
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
-}
-.demo-cmd-btn.is-secondary {
-  background-color: var(--card-soft);
-  color: var(--ink);
-  border-color: var(--rule-strong);
-}
-.demo-cmd-btn.is-secondary:hover {
-  border-color: var(--accent);
-  background-color: var(--accent-bg);
+  text-align: center;
+  white-space: nowrap;
 }
 .demo-drop-btn {
   appearance: none;
@@ -503,6 +536,8 @@ button { font: inherit; cursor: pointer; }
   padding: 6px 10px;
   font-size: 11.5px;
   font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
 }
 .demo-drop-btn:hover {
   background-color: var(--accent-bg);
