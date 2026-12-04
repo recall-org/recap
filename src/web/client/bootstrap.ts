@@ -55,6 +55,7 @@ export const CLIENT_BOOTSTRAP = String.raw`  function renderApp() {
 
   window.addEventListener("keydown", e => {
     if (state.view !== "recap" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === " " && e.target && e.target.closest && e.target.closest("button, a, input, label")) return;
     if (e.key === "ArrowRight" || e.key === " ") {
       e.preventDefault();
       go(state.index + 1);

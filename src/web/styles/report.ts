@@ -435,18 +435,6 @@ html[data-theme="dark"] .hm-cell.l4 { background-color: #ff6a2e; }
 .receipt-divider {
   border-top: 1px dashed #c4bba9;
 }
-.redact-strip {
-  cursor: pointer;
-  background-color: #181817;
-  color: #181817;
-  padding: 0 5px;
-  border-radius: 3px;
-  user-select: none;
-}
-.redact-strip.is-open {
-  background-color: #fceae1;
-  color: #181817;
-}
 .receipt-barcode {
   height: 36px;
   background: repeating-linear-gradient(

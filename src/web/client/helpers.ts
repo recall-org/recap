@@ -47,6 +47,43 @@ export const CLIENT_HELPERS = String.raw`  const payloadEl = document.getElement
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
   }
 
+  function isPrivOpen(kind) {
+    if (kind === "voice") return state.revealVoice;
+    if (kind === "tokens") return state.revealTokens;
+    return state.revealProject;
+  }
+
+  function renderRedactStrip(kind, openText, maskText) {
+    const open = isPrivOpen(kind);
+    const label = open
+      ? t("点击打码隐藏", "Click to redact")
+      : t("点击显示内容", "Click to reveal");
+    return (
+      '<button type="button" class="redact-strip' + (open ? " is-open" : "") +
+      '" data-priv="' + esc(kind) +
+      '" aria-pressed="' + open +
+      '" title="' + label + '">' +
+      esc(open ? openText : (maskText || "██████")) +
+      "</button>"
+    );
+  }
+
+  function togglePriv(kind) {
+    if (kind === "voice") state.revealVoice = !state.revealVoice;
+    else if (kind === "project") state.revealProject = !state.revealProject;
+    else if (kind === "tokens") state.revealTokens = !state.revealTokens;
+  }
+
+  function wirePrivacyControls(root, rerender) {
+    if (!root) return;
+    root.querySelectorAll("[data-priv]").forEach(el => {
+      el.addEventListener("click", () => {
+        togglePriv(el.dataset.priv);
+        rerender();
+      });
+    });
+  }
+
   function fmtTokens(val) {
     const n = Number(val || 0);
     if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";

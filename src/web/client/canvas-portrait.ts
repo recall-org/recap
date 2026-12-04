@@ -89,9 +89,12 @@ export const CLIENT_CANVAS_PORTRAIT = String.raw`  function drawShareCanvasPortr
     ctx.fillText(cur.longest_night.duration_label || "—", rx + 52, y + 230);
     ctx.fillStyle = accent;
     ctx.font = "700 32px " + (isZh ? fontSans : fontMono);
+    const portraitNightAgents = (cur.longest_night && cur.longest_night.agents) || [];
     ctx.fillText(
       hasNight
-        ? (isZh ? cur.longest_night.date + " · 跨 " + cur.longest_night.agents.length + " CLI" : cur.longest_night.date + " · " + cur.longest_night.agents.length + " CLIs")
+        ? (portraitNightAgents.length === 1
+            ? cur.longest_night.date + " · " + portraitNightAgents[0]
+            : (isZh ? cur.longest_night.date + " · 跨 " + portraitNightAgents.length + " CLI" : cur.longest_night.date + " · " + portraitNightAgents.length + " CLIs"))
         : (isZh ? "需本机 CLI 解锁" : "Run local CLI"),
       rx + 52,
       y + 308

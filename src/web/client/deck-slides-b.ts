@@ -125,27 +125,39 @@ export const CLIENT_DECK_SLIDES_B = String.raw`  function renderRecapSlideB(cur,
           "</div>";
         return true;
       }
-      const repoTxt = state.revealProject ? ln.project : "████████";
-      const fileTxt = state.revealProject ? hf.repo + " / " + hf.file : "████████ (" + hf.ext + ")";
+      const repoHtml = renderRedactStrip("project", ln.project, "████████");
+      const nightAgents = ln.agents || [];
+      const nightCopyZh = nightAgents.length > 1
+        ? "那个晚上，你在 " + repoHtml + " 里连续切换了 " + nightAgents.length + " 个 AI 工具，一路干到凌晨。"
+        : (nightAgents.length === 1
+            ? "那个晚上，你在 " + repoHtml + " 里带着 <strong>" + esc(nightAgents[0]) + "</strong> 一路干到凌晨。"
+            : "那个晚上，你在 " + repoHtml + " 里一路干到凌晨。");
+      const nightCopyEn = nightAgents.length > 1
+        ? "In " + repoHtml + ", you worked across " + nightAgents.length + " AI CLIs straight into the early hours."
+        : (nightAgents.length === 1
+            ? "In " + repoHtml + ", you worked with <strong>" + esc(nightAgents[0]) + "</strong> straight into the early hours."
+            : "In " + repoHtml + ", you worked straight into the early hours.");
+      const fileHtml = hf.file
+        ? renderRedactStrip("project", hf.repo + " / " + hf.file, "████████") + (!state.revealProject && hf.ext ? " (" + esc(hf.ext) + ")" : "")
+        : "";
       vp.innerHTML =
         "<div>" +
           '<div class="kicker">' + t("06 / 最漫长的一夜", "06 / THE LONGEST NIGHT") + "</div>" +
           '<div class="hero-number">' + esc(ln.duration_label) + "</div>" +
           '<div class="hero-unit mono">' + esc(ln.date) + " · " + esc(ln.window) + "</div>" +
-          '<p class="lead-copy">' + t(
-            "那个晚上，你在 <strong>" + esc(repoTxt) + "</strong> 里连续切换了 " + (ln.agents || []).length + " 个 AI 工具，一路干到凌晨。",
-            "In <strong>" + esc(repoTxt) + "</strong>, you worked across " + (ln.agents || []).length + " AI CLIs straight into the early hours."
-          ) + "</p>" +
+          '<p class="lead-copy">' + t(nightCopyZh, nightCopyEn) + "</p>" +
           '<div class="night-meta-grid">' +
             '<div class="night-tile"><div class="stat-val mono">' + ln.sessions + '</div><div class="stat-lbl" style="color:var(--dark-muted)">' + t("连续会话", "Sessions") + "</div></div>" +
             '<div class="night-tile"><div class="stat-val mono">' + ln.messages.toLocaleString() + '</div><div class="stat-lbl" style="color:var(--dark-muted)">' + t("往返消息", "Messages") + "</div></div>" +
           "</div>" +
         "</div>" +
-        '<div class="night-file-card">' +
-          '<span class="mono" style="font-size:10.5px; color:var(--accent-soft); font-weight:700;">' + t("全年交锋最狠代码文件", "MOST CONTESTED FILE") + "</span>" +
-          '<strong class="mono" style="font-size:15.5px;">' + esc(fileTxt) + "</strong>" +
-          '<span class="mono" style="font-size:11.5px; color:var(--dark-muted);">' + hf.agents + " " + t("个 Agent", "agents") + " · " + hf.sessions + " " + t("个会话", "sessions") + " · " + esc(hf.span) + "</span>" +
-        "</div>";
+        (hf.file
+          ? '<div class="night-file-card">' +
+              '<span class="mono" style="font-size:10.5px; color:var(--accent-soft); font-weight:700;">' + t("全年交锋最狠代码文件", "MOST CONTESTED FILE") + "</span>" +
+              '<strong class="mono" style="font-size:15.5px;">' + fileHtml + "</strong>" +
+              '<span class="mono" style="font-size:11.5px; color:var(--dark-muted);">' + hf.agents + " " + t("个 Agent", hf.agents === 1 ? "agent" : "agents") + " · " + hf.sessions + " " + t("个会话", "sessions") + " · " + esc(hf.span) + "</span>" +
+            "</div>"
+          : "");
       return true;
     }
     return false;

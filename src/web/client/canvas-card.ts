@@ -5,6 +5,7 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
     const favModel = sortedModels(cur)[0];
     const agents = sortedAgents(cur).slice(0, 3).map(s => s.source);
     const hasNight = Boolean(cur.longest_night && cur.longest_night.sessions > 0);
+    const nightAgents = (cur.longest_night && cur.longest_night.agents) || [];
 
     if (state.lang === "zh") {
       const lines = [
@@ -18,7 +19,9 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
         state.revealVoice && top1 && top2
           ? "· 对 AI 说得最多：“" + top1.text + "”(" + top1.count + "次) & “" + top2.text + "”(" + top2.count + "次)"
           : (hasNight
-              ? "· 最长通宵：" + cur.longest_night.duration_label + "（跨 " + cur.longest_night.agents.length + " 个 CLI）"
+              ? (nightAgents.length === 1
+                  ? "· 最长通宵：" + cur.longest_night.duration_label + "（" + nightAgents[0] + "）"
+                  : "· 最长通宵：" + cur.longest_night.duration_label + "（跨 " + nightAgents.length + " 个 CLI）")
               : "· 缓存复用率：" + cur.cache_reuse_pct + "% · 跨 " + cur.agents_count + " 个工具"),
         "· 活跃 " + cur.active_days + " 天 · 最长连续 " + cur.longest_streak + " 天" + (hasNight ? " · 最长通宵 " + cur.longest_night.duration_label : ""),
         "",
@@ -38,7 +41,9 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
       state.revealVoice && top1 && top2
         ? "- Most typed to AI: \"" + top1.text + "\" (" + top1.count + "x) & \"" + top2.text + "\" (" + top2.count + "x)"
         : (hasNight
-            ? "- Longest night: " + cur.longest_night.duration_label + " across " + cur.longest_night.agents.length + " CLIs"
+            ? (nightAgents.length === 1
+                ? "- Longest night: " + cur.longest_night.duration_label + " with " + nightAgents[0]
+                : "- Longest night: " + cur.longest_night.duration_label + " across " + nightAgents.length + " CLIs")
             : "- Cache reuse: " + cur.cache_reuse_pct + "% across " + cur.agents_count + " agents"),
       "- " + cur.active_days + " active days · " + cur.longest_streak + "d streak" + (hasNight ? " · " + cur.longest_night.duration_label + " longest night" : ""),
       "",
@@ -174,9 +179,12 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
       ctx.fillText(cur.longest_night.duration_label || "—", c3x + 42, row2Y + 180);
       ctx.fillStyle = accent;
       ctx.font = "700 28px " + (isZh ? fontSans : fontMono);
+      const wideNightAgents = (cur.longest_night && cur.longest_night.agents) || [];
       ctx.fillText(
         hasNight
-          ? (isZh ? cur.longest_night.date + " · 跨 " + cur.longest_night.agents.length + " 个 CLI" : cur.longest_night.date + " · " + cur.longest_night.agents.length + " AI CLIs")
+          ? (wideNightAgents.length === 1
+              ? cur.longest_night.date + " · " + wideNightAgents[0]
+              : (isZh ? cur.longest_night.date + " · 跨 " + wideNightAgents.length + " 个 CLI" : cur.longest_night.date + " · " + wideNightAgents.length + " AI CLIs"))
           : (isZh ? "需本机 CLI 解锁" : "Run local CLI"),
         c3x + 42,
         row2Y + 240

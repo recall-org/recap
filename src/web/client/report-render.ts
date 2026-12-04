@@ -107,15 +107,7 @@ export const CLIENT_REPORT_RENDER = String.raw`  function renderReport() {
     main.querySelectorAll("[data-rratio]").forEach(btn => {
       btn.addEventListener("click", () => { state.ratio = btn.dataset.rratio; renderReport(); });
     });
-    main.querySelectorAll("[data-rpriv]").forEach(el => {
-      el.addEventListener("click", () => {
-        const k = el.dataset.rpriv;
-        if (k === "voice") state.revealVoice = !state.revealVoice;
-        if (k === "project") state.revealProject = !state.revealProject;
-        if (k === "tokens") state.revealTokens = !state.revealTokens;
-        renderReport();
-      });
-    });
+    wirePrivacyControls(main, renderReport);
     main.querySelectorAll("[data-rrevive]").forEach(btn => {
       btn.addEventListener("click", () => {
         const lpItem = lostAll[Number(btn.dataset.rrevive)];

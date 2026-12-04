@@ -85,7 +85,7 @@ export const CLIENT_REPORT_FLEET = String.raw`  function renderReportFleetHtml(r
               '<div class="mono" style="font-size:11px; color:var(--muted); font-weight:700; margin-bottom:6px;">' + t("最常协作的代码仓库", "TOP WORKSPACE REPOS") + "</div>" +
               '<div class="repo-chips">' +
                 ((cur.top_repos || []).length > 0
-                  ? cur.top_repos.map(r => '<span class="repo-chip"><strong>' + (state.revealProject ? esc(r.repo) : "██████") + '</strong><span style="color:var(--muted);">' + r.sessions.toLocaleString() + " · " + r.agents + " CLI</span></span>").join("")
+                  ? cur.top_repos.map(r => '<span class="repo-chip">' + renderRedactStrip("project", r.repo, "██████") + '<span style="color:var(--muted);">' + r.sessions.toLocaleString() + " · " + r.agents + " CLI</span></span>").join("")
                   : '<span class="mono" style="font-size:11.5px; color:var(--muted);">' + t("运行本机 CLI 解锁仓库分布", "Run local CLI for workspace repo stats") + "</span>") +
               "</div>" +
             "</div>" +
