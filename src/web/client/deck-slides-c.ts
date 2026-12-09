@@ -33,7 +33,7 @@ export const CLIENT_DECK_SLIDES_C = String.raw`  function renderRecapSlideC(cur,
               '<div class="gift-item">' +
                 '<div class="gift-info">' +
                   '<span class="gift-name">' + renderRedactStrip("project", clip(lp.project, 22), "██████") + "</span>" +
-                  '<span class="gift-sub">' + t("沉睡 " + lp.days_dormant + " 天 · " + lp.messages.toLocaleString() + " 条消息", lp.days_dormant + "d dormant · " + lp.messages.toLocaleString() + " msgs") + "</span>" +
+                  '<span class="gift-sub">' + t("沉睡 " + lp.days_dormant + " 天 · " + fmtNumber(lp.messages) + " 条消息", lp.days_dormant + "d dormant · " + fmtNumber(lp.messages) + " msgs") + "</span>" +
                 "</div>" +
                 '<button type="button" class="tap-btn is-primary" data-resurrect="' + i + '">' + t("复活 ↗", "Revive ↗") + "</button>" +
               "</div>"

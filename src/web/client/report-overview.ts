@@ -21,7 +21,7 @@ export const CLIENT_REPORT_OVERVIEW = String.raw`  function renderReportOverview
           '<p class="rep-sub">' + t("所有数字来自本机 Recall 真实记录，按 Recall TokenTotals 口径统计，0 字节上传云端。", "Computed locally from Recall using Recall's exact TokenTotals rollup formula. Zero cloud uploads.") + "</p>" +
         "</div></div>" +
         '<div class="kpi-grid-6">' +
-          '<div class="kpi-card"><span class="kpi-num">' + cur.total_sessions.toLocaleString() + '</span><span class="kpi-lbl">' + t("总会话数", "Total Sessions") + "</span></div>" +
+          '<div class="kpi-card"><span class="kpi-num">' + fmtNumber(cur.total_sessions) + '</span><span class="kpi-lbl">' + t("总会话数", "Total Sessions") + "</span></div>" +
           '<div class="kpi-card is-highlight"><span class="kpi-num">' + fmtTokens(tb.total_tokens) + '</span><span class="kpi-lbl">' + t("总 Token 用量", "Total Tokens") + "</span></div>" +
           '<div class="kpi-card"><span class="kpi-num">' + cur.active_days + '</span><span class="kpi-lbl">' + t("活跃天数", "Active Days") + "</span></div>" +
           '<div class="kpi-card"><span class="kpi-num">' + cur.longest_streak + 'd</span><span class="kpi-lbl">' + t("最长连续", "Longest Streak") + "</span></div>" +

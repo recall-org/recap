@@ -3,15 +3,15 @@ export const CLIENT_REPORT_STORY = String.raw`  function renderReportStoryHtml(r
     const nightAgents = ln.agents || [];
     const nightRepoHtml = renderRedactStrip("project", ln.project, "████████");
     const nightSubZh = nightAgents.length > 1
-      ? "在 " + nightRepoHtml + " 中跨 " + nightAgents.length + " 个 AI CLI（" + esc(nightAgents.join(" / ")) + "），连续 " + ln.sessions + " 个会话、" + ln.messages.toLocaleString() + " 条消息。"
+      ? "在 " + nightRepoHtml + " 中跨 " + nightAgents.length + " 个 AI CLI（" + esc(nightAgents.join(" / ")) + "），连续 " + ln.sessions + " 个会话、" + fmtNumber(ln.messages) + " 条消息。"
       : (nightAgents.length === 1
-          ? "在 " + nightRepoHtml + " 中使用 " + esc(nightAgents[0]) + " 连续 " + ln.sessions + " 个会话、" + ln.messages.toLocaleString() + " 条消息。"
-          : "在 " + nightRepoHtml + " 中连续 " + ln.sessions + " 个会话、" + ln.messages.toLocaleString() + " 条消息。");
+          ? "在 " + nightRepoHtml + " 中使用 " + esc(nightAgents[0]) + " 连续 " + ln.sessions + " 个会话、" + fmtNumber(ln.messages) + " 条消息。"
+          : "在 " + nightRepoHtml + " 中连续 " + ln.sessions + " 个会话、" + fmtNumber(ln.messages) + " 条消息。");
     const nightSubEn = nightAgents.length > 1
-      ? "Across " + nightAgents.length + " AI CLIs (" + esc(nightAgents.join(", ")) + ") in " + nightRepoHtml + " — " + ln.sessions + " sessions, " + ln.messages.toLocaleString() + " messages."
+      ? "Across " + nightAgents.length + " AI CLIs (" + esc(nightAgents.join(", ")) + ") in " + nightRepoHtml + " — " + ln.sessions + " sessions, " + fmtNumber(ln.messages) + " messages."
       : (nightAgents.length === 1
-          ? "With " + esc(nightAgents[0]) + " in " + nightRepoHtml + " — " + ln.sessions + " sessions, " + ln.messages.toLocaleString() + " messages."
-          : "In " + nightRepoHtml + " — " + ln.sessions + " sessions, " + ln.messages.toLocaleString() + " messages.");
+          ? "With " + esc(nightAgents[0]) + " in " + nightRepoHtml + " — " + ln.sessions + " sessions, " + fmtNumber(ln.messages) + " messages."
+          : "In " + nightRepoHtml + " — " + ln.sessions + " sessions, " + fmtNumber(ln.messages) + " messages.");
     return (
       '<section class="rep-section" id="sec-bookends">' +
         '<div class="rep-sec-head">' +
@@ -68,7 +68,7 @@ export const CLIENT_REPORT_STORY = String.raw`  function renderReportStoryHtml(r
           "</div>" +
           '<div class="hour-bars">' +
             hArr.map((v, hr) => (
-              '<div class="hbar-col" title="' + String(hr).padStart(2, "0") + ":00 — " + v.toLocaleString() + '">' +
+              '<div class="hbar-col" title="' + String(hr).padStart(2, "0") + ":00 — " + fmtNumber(v) + '">' +
                 '<div class="hbar-fill ' + (hr < 6 ? "is-night" : "") + '" style="height:' + (v > 0 ? Math.max(4, Math.round(v / maxH * 88)) : 2) + 'px"></div>' +
                 '<span class="hbar-lbl">' + (hr % 3 === 0 ? String(hr).padStart(2, "0") : "") + "</span>" +
               "</div>"

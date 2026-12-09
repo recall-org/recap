@@ -86,6 +86,10 @@ export const CLIENT_HELPERS = String.raw`  const payloadEl = document.getElement
     });
   }
 
+  function fmtNumber(value) {
+    return value.toLocaleString(state.lang === "zh" ? "zh-CN" : "en-US");
+  }
+
   function fmtTokens(val) {
     const n = Number(val || 0);
     if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";

@@ -19,9 +19,9 @@ export const CLIENT_REPORT_FLEET = String.raw`  function renderReportFleetHtml(r
               agents.map((s, idx) => {
                 const primary = isAgentTok
                   ? (s.tokens > 0 ? fmtTokens(s.tokens) : t("未上报 Token", "No telemetry"))
-                  : s.sessions.toLocaleString() + t(" 次", "");
+                  : fmtNumber(s.sessions) + t(" 次", "");
                 const secondary = isAgentTok
-                  ? s.sessions.toLocaleString() + t(" 次会话", " sess")
+                  ? fmtNumber(s.sessions) + t(" 次会话", " sess")
                   : (s.tokens > 0 ? fmtTokens(s.tokens) + " tok" : t("无 Token", "no tok"));
                 const val = isAgentTok ? s.tokens : s.sessions;
                 const pct = val > 0 ? Math.max(4, Math.round(val / maxAgent * 100)) : 2;
@@ -40,7 +40,7 @@ export const CLIENT_REPORT_FLEET = String.raw`  function renderReportFleetHtml(r
               '<div class="mono" style="font-size:11px; color:var(--accent); font-weight:700; margin-bottom:6px;">' + t("四季度主力演变", "QUARTERLY FLEET EVOLUTION") + "</div>" +
               '<table class="q-table"><thead><tr><th>' + t("季度", "Qtr") + "</th><th>" + t("会话", "Sess") + "</th><th>" + t("前三主力", "Top 3 Agents") + "</th></tr></thead><tbody>" +
                 (cur.quarterly_mix || []).map(q => (
-                  "<tr><td><strong>" + esc(q.quarter) + "</strong></td><td>" + q.total_sessions.toLocaleString() + "</td><td>" + q.top.map(x => esc(x.source) + " " + x.pct + "%").join(" · ") + "</td></tr>"
+                  "<tr><td><strong>" + esc(q.quarter) + "</strong></td><td>" + fmtNumber(q.total_sessions) + "</td><td>" + q.top.map(x => esc(x.source) + " " + x.pct + "%").join(" · ") + "</td></tr>"
                 )).join("") +
               "</tbody></table>" +
             "</div>" +
@@ -58,15 +58,15 @@ export const CLIENT_REPORT_FLEET = String.raw`  function renderReportFleetHtml(r
               '<div class="crown-name">' + esc(favModel.model) + "</div>" +
               '<div class="crown-metrics">' +
                 "<span>" + fmtTokens(favModel.tokens) + " Tokens</span>" +
-                "<span>" + favModel.sessions.toLocaleString() + " " + t("次会话", "sessions") + "</span>" +
+                "<span>" + fmtNumber(favModel.sessions) + " " + t("次会话", "sessions") + "</span>" +
                 "<span>" + esc((favModel.sources || []).join(", ")) + "</span>" +
               "</div>" +
             "</div>" +
             '<div class="fleet-list" style="margin-top:4px;">' +
               models.slice(1).map((m, idx) => {
-                const primary = isModelTok ? fmtTokens(m.tokens) : m.sessions.toLocaleString() + t(" 次", "");
+                const primary = isModelTok ? fmtTokens(m.tokens) : fmtNumber(m.sessions) + t(" 次", "");
                 const secondary = isModelTok
-                  ? m.sessions.toLocaleString() + t(" 次", " sess") + " · " + esc(m.provider)
+                  ? fmtNumber(m.sessions) + t(" 次", " sess") + " · " + esc(m.provider)
                   : fmtTokens(m.tokens) + " tok · " + esc(m.provider);
                 const val = isModelTok ? m.tokens : m.sessions;
                 const pct = Math.max(5, Math.round(val / maxModel * 100));
@@ -85,7 +85,7 @@ export const CLIENT_REPORT_FLEET = String.raw`  function renderReportFleetHtml(r
               '<div class="mono" style="font-size:11px; color:var(--muted); font-weight:700; margin-bottom:6px;">' + t("最常协作的代码仓库", "TOP WORKSPACE REPOS") + "</div>" +
               '<div class="repo-chips">' +
                 ((cur.top_repos || []).length > 0
-                  ? cur.top_repos.map(r => '<span class="repo-chip">' + renderRedactStrip("project", r.repo, "██████") + '<span style="color:var(--muted);">' + r.sessions.toLocaleString() + " · " + r.agents + " CLI</span></span>").join("")
+                  ? cur.top_repos.map(r => '<span class="repo-chip">' + renderRedactStrip("project", r.repo, "██████") + '<span style="color:var(--muted);">' + fmtNumber(r.sessions) + " · " + r.agents + " CLI</span></span>").join("")
                   : '<span class="mono" style="font-size:11.5px; color:var(--muted);">' + t("运行本机 CLI 解锁仓库分布", "Run local CLI for workspace repo stats") + "</span>") +
               "</div>" +
             "</div>" +
