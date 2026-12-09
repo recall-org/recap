@@ -148,7 +148,7 @@ export const CLIENT_DECK_SLIDES_B = String.raw`  function renderRecapSlideB(cur,
           '<p class="lead-copy">' + t(nightCopyZh, nightCopyEn) + "</p>" +
           '<div class="night-meta-grid">' +
             '<div class="night-tile"><div class="stat-val mono">' + ln.sessions + '</div><div class="stat-lbl" style="color:var(--dark-muted)">' + t("连续会话", "Sessions") + "</div></div>" +
-            '<div class="night-tile"><div class="stat-val mono">' + ln.messages.toLocaleString() + '</div><div class="stat-lbl" style="color:var(--dark-muted)">' + t("往返消息", "Messages") + "</div></div>" +
+            '<div class="night-tile"><div class="stat-val mono">' + fmtNumber(ln.messages) + '</div><div class="stat-lbl" style="color:var(--dark-muted)">' + t("往返消息", "Messages") + "</div></div>" +
           "</div>" +
         "</div>" +
         (hf.file

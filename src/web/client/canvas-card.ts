@@ -11,8 +11,8 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
       const lines = [
         "我的 " + cur.year + " Recall 本机 AI 编程年度报告（跨 " + cur.agents_count + " 个 Coding Agent）：",
         state.revealTokens
-          ? "· " + cur.total_sessions.toLocaleString() + " 次对话 · " + fmtTokens(cur.total_tokens) + " Tokens（缓存复用 " + cur.cache_reuse_pct + "%）"
-          : "· " + cur.total_sessions.toLocaleString() + " 次对话 · 活跃 " + cur.active_days + " 天 · 最长连续 " + cur.longest_streak + " 天",
+          ? "· " + fmtNumber(cur.total_sessions) + " 次对话 · " + fmtTokens(cur.total_tokens) + " Tokens（缓存复用 " + cur.cache_reuse_pct + "%）"
+          : "· " + fmtNumber(cur.total_sessions) + " 次对话 · 活跃 " + cur.active_days + " 天 · 最长连续 " + cur.longest_streak + " 天",
         favModel
           ? "· 最爱模型：" + favModel.model + " · 主力：" + agents.join(" / ")
           : "· 主力工具：" + agents.join(" / "),
@@ -33,8 +33,8 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
     const lines = [
       "My " + cur.year + " Recall Recap across " + cur.agents_count + " local AI coding agents:",
       state.revealTokens
-        ? "- " + cur.total_sessions.toLocaleString() + " sessions · " + fmtTokens(cur.total_tokens) + " tokens (" + cur.cache_reuse_pct + "% cache reuse)"
-        : "- " + cur.total_sessions.toLocaleString() + " sessions · " + cur.active_days + " active days · " + cur.longest_streak + "d streak",
+        ? "- " + fmtNumber(cur.total_sessions) + " sessions · " + fmtTokens(cur.total_tokens) + " tokens (" + cur.cache_reuse_pct + "% cache reuse)"
+        : "- " + fmtNumber(cur.total_sessions) + " sessions · " + cur.active_days + " active days · " + cur.longest_streak + "d streak",
       favModel
         ? "- Favorite model: " + favModel.model + " · Top fleet: " + agents.join(", ")
         : "- Top fleet: " + agents.join(", "),
@@ -70,7 +70,7 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
       );
       ctx.fillStyle = ink;
       ctx.font = "800 144px " + fontMono;
-      ctx.fillText(cur.total_sessions.toLocaleString(), pad + 46, topY + 228);
+      ctx.fillText(fmtNumber(cur.total_sessions), pad + 46, topY + 228);
 
       ctx.fillStyle = muted;
       ctx.font = "700 34px " + fontSans;
@@ -146,7 +146,7 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
         ctx.textAlign = "right";
         const valStr = state.agentMetric === "tokens" && state.revealTokens
           ? (s.tokens > 0 ? fmtTokens(s.tokens) : "—")
-          : (isZh ? s.sessions.toLocaleString() + " 次" : s.sessions.toLocaleString());
+          : (isZh ? fmtNumber(s.sessions) + " 次" : fmtNumber(s.sessions));
         ctx.fillText(valStr, pad + card3W - 42, y);
         ctx.textAlign = "left";
       });
@@ -164,8 +164,8 @@ export const CLIENT_CANVAS_CARD = String.raw`  function buildTweetText() {
         ctx.fillStyle = muted;
         ctx.font = "600 24px " + (isZh ? fontSans : fontMono);
         const mSub = state.revealTokens
-          ? (isZh ? fmtTokens(m.tokens) + " Tokens · " + m.sessions.toLocaleString() + " 次会话" : fmtTokens(m.tokens) + " tok · " + m.sessions.toLocaleString() + " sessions")
-          : (isZh ? m.sessions.toLocaleString() + " 次会话 · " + m.provider : m.sessions.toLocaleString() + " sessions · " + m.provider);
+          ? (isZh ? fmtTokens(m.tokens) + " Tokens · " + fmtNumber(m.sessions) + " 次会话" : fmtTokens(m.tokens) + " tok · " + fmtNumber(m.sessions) + " sessions")
+          : (isZh ? fmtNumber(m.sessions) + " 次会话 · " + m.provider : fmtNumber(m.sessions) + " sessions · " + m.provider);
         ctx.fillText(mSub, c2x + 42, y + 36);
       });
 

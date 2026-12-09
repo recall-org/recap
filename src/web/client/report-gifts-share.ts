@@ -26,7 +26,7 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
                     '<div class="gift-item" style="align-items:flex-start;">' +
                       '<div class="gift-info">' +
                         '<span class="gift-name">' + renderRedactStrip("project", lpItem.project, "██████") + "</span>" +
-                        '<span class="gift-sub">' + esc(lpItem.date_range) + " · " + t("沉睡 " + lpItem.days_dormant + " 天", lpItem.days_dormant + "d dormant") + " · " + lpItem.sessions + " " + t("会话", "sess") + " · " + lpItem.messages.toLocaleString() + " " + t("消息", "msgs") + "</span>" +
+                        '<span class="gift-sub">' + esc(lpItem.date_range) + " · " + t("沉睡 " + lpItem.days_dormant + " 天", lpItem.days_dormant + "d dormant") + " · " + lpItem.sessions + " " + t("会话", "sess") + " · " + fmtNumber(lpItem.messages) + " " + t("消息", "msgs") + "</span>" +
                         '<span class="gift-sub" style="margin-top:3px; color:var(--ink-soft);">“' + esc(clip(lpItem.opening_prompt, 72)) + "”</span>" +
                       "</div>" +
                       '<button type="button" class="tap-btn is-primary" data-rrevive="' + i + '">' + t("复活 ↗", "Revive ↗") + "</button>" +
@@ -98,7 +98,7 @@ export const CLIENT_REPORT_GIFTS_SHARE = String.raw`  function renderReportGifts
               '<div style="text-align:center; font-weight:800; letter-spacing:0.06em;">' + t("RECALL " + cur.year + " 本机年度小票", "RECALL " + cur.year + " LOCAL RECEIPT") + "</div>" +
               '<div style="text-align:center; font-size:11px; color:#666;">' + esc(cur.date_window) + " · " + cur.hosts_count + " " + t("台设备", "HOSTS") + "</div>" +
               '<div class="receipt-divider"></div>' +
-              '<div class="receipt-row"><span>' + t("总会话数", "TOTAL SESSIONS") + "</span><strong>" + cur.total_sessions.toLocaleString() + "</strong></div>" +
+              '<div class="receipt-row"><span>' + t("总会话数", "TOTAL SESSIONS") + "</span><strong>" + fmtNumber(cur.total_sessions) + "</strong></div>" +
               '<div class="receipt-row"><span>' + t("总 TOKEN 量", "TOTAL TOKENS") + "</span>" + renderRedactStrip("tokens", fmtTokens(tb.total_tokens), "████████") + "</div>" +
               '<div class="receipt-row"><span>' + t("缓存复用率", "CACHE REUSE") + "</span><strong>" + cur.cache_reuse_pct + "%</strong></div>" +
               '<div class="receipt-row"><span>' + t("活跃 / 连续", "ACTIVE / STREAK") + "</span><strong>" + cur.active_days + "d / " + cur.longest_streak + "d</strong></div>" +

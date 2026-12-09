@@ -71,6 +71,12 @@ pnpm check
 pnpm run build:site
 ```
 
+For a browser smoke test, run `node dist/src/cli.js --demo --no-open --lang en` after the build and open the printed URL.
+Use a browser whose default number locale is `de-DE`. The English showcase total must display `3,692` in the cards and web report.
+Press Right Arrow, open the web report, then return to the cards. Card 2 must remain selected.
+Inspect both PNG ratios and copy the plain-text receipt. Their session totals must display `3,692`, including after a language switch.
+Stop the preview with Ctrl+C. This path used synthetic data on December 9, 2026, and passed after the number-format correction.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

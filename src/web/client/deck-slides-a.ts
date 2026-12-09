@@ -7,11 +7,11 @@ export const CLIENT_DECK_SLIDES_A = String.raw`  function renderRecapSlideA(cur,
       const mNames = state.lang === "zh"
         ? ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
         : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const peakLabel = state.monthMetric === "tokens" ? fmtTokens(maxM) : maxM.toLocaleString() + t(" 次", "");
+      const peakLabel = state.monthMetric === "tokens" ? fmtTokens(maxM) : fmtNumber(maxM) + t(" 次", "");
       vp.innerHTML =
         "<div>" +
           '<div class="kicker">' + esc(cur.date_window) + " · " + cur.hosts_count + " " + t("台设备", "hosts") + "</div>" +
-          '<div class="hero-number">' + cur.total_sessions.toLocaleString() + "</div>" +
+          '<div class="hero-number">' + fmtNumber(cur.total_sessions) + "</div>" +
           '<div class="hero-unit">' + t("次真实人机对话", "real AI coding sessions") + "</div>" +
           '<div class="token-hero-pill">' +
             '<span class="tok-dot"></span>' +
@@ -73,16 +73,16 @@ export const CLIENT_DECK_SLIDES_A = String.raw`  function renderRecapSlideA(cur,
             "Top " + list.length + " agents drove " + sharePct + "% of " + (isTok ? "tokens" : "sessions")
           ) + "</h1>" +
           '<div class="seg-switch" role="group" aria-label="' + t("切换指标", "Metric") + '">' +
-            '<button type="button" class="seg-btn" data-ametric="sessions" aria-pressed="' + (!isTok) + '">' + t("按会话数", "By Sessions") + " (" + cur.total_sessions.toLocaleString() + ")</button>" +
+            '<button type="button" class="seg-btn" data-ametric="sessions" aria-pressed="' + (!isTok) + '">' + t("按会话数", "By Sessions") + " (" + fmtNumber(cur.total_sessions) + ")</button>" +
             '<button type="button" class="seg-btn" data-ametric="tokens" aria-pressed="' + isTok + '">' + t("按 Token 用量", "By Tokens") + " (" + fmtTokensCompact(cur.total_tokens) + ")</button>" +
           "</div>" +
           '<div class="fleet-list">' +
             list.map(s => {
               const primary = isTok
                 ? (s.tokens > 0 ? fmtTokens(s.tokens) : t("未上报", "n/a"))
-                : s.sessions.toLocaleString() + t(" 次", "");
+                : fmtNumber(s.sessions) + t(" 次", "");
               const secondary = isTok
-                ? s.sessions.toLocaleString() + t(" 次", " sess")
+                ? fmtNumber(s.sessions) + t(" 次", " sess")
                 : (s.tokens > 0 ? fmtTokensCompact(s.tokens) + " tok" : t("无 Token", "no tok"));
               const val = isTok ? s.tokens : s.sessions;
               const pct = val > 0 ? Math.max(6, Math.round(val / maxV * 100)) : 2;
@@ -134,14 +134,14 @@ export const CLIENT_DECK_SLIDES_A = String.raw`  function renderRecapSlideA(cur,
             '<div class="crown-name">' + esc(fav.model) + "</div>" +
             '<div class="crown-metrics">' +
               "<span>" + fmtTokens(fav.tokens) + " Tokens</span>" +
-              "<span>" + fav.sessions.toLocaleString() + " " + t("次会话", "sessions") + "</span>" +
+              "<span>" + fmtNumber(fav.sessions) + " " + t("次会话", "sessions") + "</span>" +
               "<span>" + esc((fav.sources || []).slice(0, 3).join(", ")) + "</span>" +
             "</div>" +
           "</div>" +
           '<div class="fleet-list">' +
             rest.map((m, idx) => {
-              const primary = isTok ? fmtTokens(m.tokens) : m.sessions.toLocaleString() + t(" 次", "");
-              const secondary = isTok ? m.sessions.toLocaleString() + t(" 次", " sess") : fmtTokensCompact(m.tokens) + " tok";
+              const primary = isTok ? fmtTokens(m.tokens) : fmtNumber(m.sessions) + t(" 次", "");
+              const secondary = isTok ? fmtNumber(m.sessions) + t(" 次", " sess") : fmtTokensCompact(m.tokens) + " tok";
               const val = isTok ? m.tokens : m.sessions;
               const pct = Math.max(8, Math.round(val / maxV * 100));
               return (

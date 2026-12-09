@@ -14,7 +14,7 @@ export const CLIENT_CANVAS_PORTRAIT = String.raw`  function drawShareCanvasPortr
     );
     ctx.fillStyle = ink;
     ctx.font = "800 184px " + fontMono;
-    ctx.fillText(cur.total_sessions.toLocaleString(), pad + 56, y + 278);
+    ctx.fillText(fmtNumber(cur.total_sessions), pad + 56, y + 278);
     ctx.fillStyle = muted;
     ctx.font = "700 40px " + fontSans;
     ctx.fillText(
@@ -74,7 +74,7 @@ export const CLIENT_CANVAS_PORTRAIT = String.raw`  function drawShareCanvasPortr
       ctx.textAlign = "right";
       const valStr = state.agentMetric === "tokens" && state.revealTokens
         ? (s.tokens > 0 ? fmtTokens(s.tokens) : "—")
-        : s.sessions.toLocaleString();
+        : fmtNumber(s.sessions);
       ctx.fillText(valStr, pad + halfW - 52, ry);
       ctx.textAlign = "left";
     });
