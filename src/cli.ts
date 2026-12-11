@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { getAsset, isSea } from "node:sea";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -12,7 +13,8 @@ import {
 } from "./collector/index.js";
 import type { RewindPayload } from "./contracts/payload.js";
 import { openBrowserUrl, startPreviewServer } from "./server.js";
-import { buildDemoPayload, renderHtmlBundle } from "./web/index.js";
+import { renderHtmlBundle } from "./web/bundle.js";
+import { buildDemoPayload } from "./web/demo-personas.js";
 
 export type CliLang = "zh" | "en";
 
@@ -27,6 +29,7 @@ export interface ParsedCliOptions {
   demo: boolean;
   help: boolean;
   version: boolean;
+  extensionManifest: boolean;
 }
 
 export class CliUsageError extends Error {
@@ -37,6 +40,9 @@ export class CliUsageError extends Error {
 }
 
 export function readPackageVersion(): string {
+  if (isSea()) {
+    return (JSON.parse(getAsset("package.json", "utf8")) as { version: string }).version;
+  }
   const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     path.resolve(here, "../../package.json"),
@@ -105,7 +111,8 @@ export function parseCliArgs(argv: string[], now = new Date()): ParsedCliOptions
         lang: { type: "string" },
         demo: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
-        version: { type: "boolean", short: "v", default: false }
+        version: { type: "boolean", short: "v", default: false },
+        "recall-extension-manifest": { type: "boolean", default: false }
       }
     });
   } catch (err) {
@@ -149,7 +156,8 @@ export function parseCliArgs(argv: string[], now = new Date()): ParsedCliOptions
     lang,
     demo: values.demo === true,
     help: values.help === true,
-    version: values.version === true
+    version: values.version === true,
+    extensionManifest: values["recall-extension-manifest"] === true
   };
 }
 
@@ -180,6 +188,16 @@ export async function runCli(
     const msg = err instanceof Error ? err.message : String(err);
     streams.stderr.write(`Error: ${msg}\nRun with --help to see supported options.\n`);
     return 2;
+  }
+
+  if (opts.extensionManifest) {
+    streams.stdout.write(`${JSON.stringify({
+      name: "recap",
+      version: readPackageVersion(),
+      protocol: 2,
+      min_recall: "1.0.0"
+    })}\n`);
+    return 0;
   }
 
   if (opts.help) {

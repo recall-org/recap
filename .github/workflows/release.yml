@@ -23,6 +23,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     outputs:
+      sha: ${{ steps.meta.outputs.sha }}
       version: ${{ steps.meta.outputs.version }}
       stage: ${{ steps.meta.outputs.stage }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
@@ -66,19 +67,52 @@ jobs:
             stage="${version#*-}"
             stage="${stage%%.*}"
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "stage=$stage" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "stage=$stage"
+            echo "is_prerelease=$is_prerelease"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: mkdir -p release-artifacts && pnpm pack --pack-destination release-artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: release-artifacts/*.tgz
+          if-no-files-found: error
+
+  extension:
+    needs: verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/extension.yml
+    with:
+      ref: ${{ needs.verify.outputs.sha }}
+
+  publish:
+    needs: [verify, extension]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: release-artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: extension-*
+          merge-multiple: true
+          path: release-artifacts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
 
       - name: Publish to npm
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          STAGE: ${{ steps.meta.outputs.stage }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          STAGE: ${{ needs.verify.outputs.stage }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -100,7 +134,8 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          GH_REPO: ${{ github.repository }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -108,13 +143,14 @@ jobs:
             echo "GitHub Release $RELEASE_TAG already exists."
             exit 0
           fi
-          tarballs=(./release-artifacts/*.tgz)
-          if [[ ${#tarballs[@]} -ne 1 ]]; then
-            echo "::error::Expected 1 tarball in ./release-artifacts, found ${#tarballs[@]}"
+          archives=(./release-artifacts/*.tar.gz ./release-artifacts/*.zip)
+          if [[ ${#archives[@]} -ne 4 ]]; then
+            echo "::error::Expected 4 extension archives, found ${#archives[@]}"
             exit 1
           fi
+          (cd release-artifacts && sha256sum ./*.tar.gz ./*.zip ./*.tgz > checksums.txt)
           args=(--verify-tag --generate-notes)
           if [[ "$IS_PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
           fi
-          gh release create "$RELEASE_TAG" "${tarballs[0]}" "${args[@]}"
+          gh release create "$RELEASE_TAG" ./release-artifacts/* "${args[@]}"
