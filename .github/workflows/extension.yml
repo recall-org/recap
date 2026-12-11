@@ -1,0 +1,96 @@
+name: Build Recall Extension
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            recall_asset: recall-linux-x86_64.tar.gz
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            recall_asset: recall-macos-x86_64.tar.gz
+          - os: macos-15
+            target: aarch64-apple-darwin
+            recall_asset: recall-macos-aarch64.tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            recall_asset: recall-windows-x86_64.zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:extension
+      - name: Download the supported Recall host
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECALL_ASSET: ${{ matrix.recall_asset }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/recall-host"
+          gh release download v1.0.0 --repo samzong/Recall --pattern "$RECALL_ASSET" --dir "$RUNNER_TEMP/recall-host"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m zipfile -e "$RUNNER_TEMP/recall-host/$RECALL_ASSET" "$RUNNER_TEMP/recall-host"
+          else
+            tar -xzf "$RUNNER_TEMP/recall-host/$RECALL_ASSET" -C "$RUNNER_TEMP/recall-host"
+          fi
+      - name: Exercise the standalone binary and Recall entrypoint
+        shell: bash
+        run: |
+          suffix=''
+          if [[ "$RUNNER_OS" == Windows ]]; then suffix='.exe'; fi
+          pnpm run verify:extension "$RUNNER_TEMP/recall-host/recall$suffix"
+      - name: Package the verified executable
+        shell: python
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import tarfile
+          import zipfile
+          target = os.environ['TARGET']
+          version = json.loads(Path('package.json').read_text())['version']
+          output = Path('dist/release')
+          output.mkdir(parents=True, exist_ok=True)
+          stem = f'recall-recap-v{version}-{target}'
+          if target.endswith('windows-msvc'):
+              with zipfile.ZipFile(output / f'{stem}.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+                  archive.write('dist/extension/recall-recap.exe', 'recall-recap.exe')
+                  archive.write('LICENSE', 'LICENSE')
+                  archive.write('dist/extension/NODE-LICENSE', 'NODE-LICENSE')
+          else:
+              with tarfile.open(output / f'{stem}.tar.gz', 'w:gz') as archive:
+                  archive.add('dist/extension/recall-recap', arcname='recall-recap')
+                  archive.add('LICENSE', arcname='LICENSE')
+                  archive.add('dist/extension/NODE-LICENSE', arcname='NODE-LICENSE')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-${{ matrix.target }}
+          path: dist/release/*
+          if-no-files-found: error
