@@ -31,12 +31,35 @@ function run(command, args) {
 }
 
 let server;
+let windowsJunction;
 try {
   const manifest = JSON.parse(run(binary, ["--recall-extension-manifest"]));
   assert.deepEqual(manifest, { name: "recap", version, protocol: 2, min_recall: "1.0.0" });
   assert.equal(run(binary, ["--version"]).trim(), version);
   assert.equal(JSON.parse(run(binary, ["--demo", "--json"])).mode, "demo");
   assert.deepEqual(fs.readdirSync(sandbox), [], "Manifest, version, and demo JSON commands must not write files");
+
+  if (process.platform === "win32") {
+    assert.equal(process.env.GITHUB_ACTIONS, "true", "Windows host verification runs only on a disposable GitHub-hosted runner");
+    assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted", "Windows host verification requires a disposable GitHub-hosted runner");
+    const powershell = path.join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe");
+    const folder = spawnSync(powershell, ["-NoProfile", "-Command",
+      "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n[Environment]::GetFolderPath('ApplicationData')"
+    ], { cwd: sandbox, env, encoding: "utf8", timeout: 30_000 });
+    assert.equal(folder.status, 0, folder.error?.message ?? folder.stderr);
+    const roaming = folder.stdout.trim();
+    assert.ok(path.isAbsolute(roaming), "Windows must report its roaming data directory");
+    const hostDirectory = path.join(roaming, "recall");
+    const isolatedDirectory = path.join(env.APPDATA, "recall");
+    if (hostDirectory.toLowerCase() !== isolatedDirectory.toLowerCase()) {
+      assert.equal(fs.lstatSync(hostDirectory, { throwIfNoEntry: false }), undefined,
+        "Windows host verification requires a fresh profile without an existing Recall directory");
+      fs.mkdirSync(isolatedDirectory, { recursive: true });
+      fs.symlinkSync(isolatedDirectory, hostDirectory, "junction");
+      windowsJunction = hostDirectory;
+      assert.equal(fs.realpathSync(hostDirectory), fs.realpathSync(isolatedDirectory));
+    }
+  }
 
   const info = JSON.parse(run(recall, ["info", "--format", "json"]));
   assert.equal(info.protocol_version, 2);
@@ -112,6 +135,9 @@ try {
     const exited = once(server, "exit");
     server.kill();
     await exited;
+  }
+  if (windowsJunction) {
+    fs.unlinkSync(windowsJunction);
   }
   fs.rmSync(sandbox, { recursive: true, force: true });
 }

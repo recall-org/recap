@@ -104,6 +104,9 @@ pnpm run verify:extension "$(command -v recall)"
 ```
 
 The verifier uses a temporary HOME and an empty PATH. It seeds a managed extension installation and imports one synthetic session.
+On Windows, run this verifier on a disposable GitHub-hosted runner without an existing Recall data directory.
+The verifier queries the Windows roaming folder and redirects the new Recall directory into its sandbox with a temporary junction.
+It refuses to replace an existing directory and removes its junction after validation.
 It exercises `recall recap --json`, HTML export, and the standalone loopback preview, then removes its temporary data.
 It checks for one session, 150 tokens, schema version 1, and an unchanged Recall database.
 This path passed on macOS arm64 with Recall 1.0.0 on December 11, 2026.
