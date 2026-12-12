@@ -1,6 +1,6 @@
 {
   "name": "@recall-org/recap",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0",
   "description": "Local-first AI coding year-in-review story deck, web report, and X card generator for Recall",
   "license": "MIT",
   "type": "module",
