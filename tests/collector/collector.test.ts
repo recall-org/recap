@@ -6,20 +6,17 @@ import test from "node:test";
 import {
   RecallCommandError,
   RecallNotFoundError,
-  collectLocalRecap,
-  enrichFromSqlite
+  collectLocalRecap
 } from "../../src/collector/index.js";
 import { PAYLOAD_SCHEMA_VERSION } from "../../src/contracts/payload.js";
 import { createCollectorFixture } from "./fixtures.js";
 
-test("collectLocalRecap combines CLI protocol 2 and read-only SQLite enrichment cleanly", async () => {
+test("collectLocalRecap combines local sessions, annual usage and activity", async () => {
   const fx = await createCollectorFixture();
   try {
-    const statBefore = fs.statSync(fx.dbPath);
     const payload = await collectLocalRecap({
       year: 2026,
       recallBin: fx.binPath,
-      dbPath: fx.dbPath
     });
 
     assert.equal(payload.schema_version, PAYLOAD_SCHEMA_VERSION);
@@ -71,30 +68,6 @@ test("collectLocalRecap combines CLI protocol 2 and read-only SQLite enrichment 
     assert.ok(!/\/Users\/alice\b/i.test(serialized), "Expected raw home username to be redacted");
     assert.equal(persona.label, "local");
 
-    const statAfter = fs.statSync(fx.dbPath);
-    assert.equal(statAfter.size, statBefore.size);
-    assert.equal(statAfter.mtimeMs, statBefore.mtimeMs);
-  } finally {
-    fs.rmSync(fx.dir, { recursive: true, force: true });
-  }
-});
-
-test("SQLite layer degrades gracefully on corrupt, missing, and schema-drifted databases", async () => {
-  const fx = await createCollectorFixture();
-  try {
-    assert.equal(await enrichFromSqlite(fx.corruptDbPath, 2026), null);
-    assert.equal(await enrichFromSqlite(fx.missingDbPath, 2026), null);
-    assert.equal(await enrichFromSqlite(fx.driftDbPath, 2026), null);
-
-    const payload = await collectLocalRecap({
-      year: 2026,
-      recallBin: fx.binPath,
-      dbPath: fx.corruptDbPath
-    });
-    const persona = payload.personas[payload.default_persona];
-    assert.equal(persona.total_sessions, 7);
-    assert.equal(persona.total_tokens, 130_500);
-    assert.equal(persona.hosts_count, 2);
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }
@@ -108,7 +81,6 @@ test("collectLocalRecap surfaces actionable errors for missing or failing recall
         collectLocalRecap({
           year: 2026,
           recallBin: path.join(fx.dir, "nonexistent-recall-binary"),
-          disableSqlite: true
         }),
       (err: unknown) => {
         assert.ok(err instanceof RecallNotFoundError);
@@ -125,7 +97,6 @@ test("collectLocalRecap surfaces actionable errors for missing or failing recall
           collectLocalRecap({
             year: 2026,
             recallBin: fx.binPath,
-            disableSqlite: true
           }),
         (err: unknown) => {
           assert.ok(err instanceof RecallCommandError);
