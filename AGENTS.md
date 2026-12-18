@@ -26,8 +26,8 @@ Standalone local-first CLI (`npx @recall-org/recap` / `recall-recap`) and static
 
 ### Boundaries
 
-- Consume Recall through its stable CLI protocol 2 (`recall info --format json`, `recall usage --json`, `recall session list --project all --format jsonl`, `recall session show`) as the primary data source.
-- Optional read-only `node:sqlite` enrichment (`open: true, readOnly: true`, `PRAGMA query_only = ON`) must fail closed to graceful degradation if `node:sqlite` is unavailable or `recall.db` schema changes. Never write to `recall.db`.
+- Use only the stable CLI of Recall 1.2.0 or later. Read indexed usage with `usage --json --year YYYY --no-sync`. Use `--local-only` for both `session list` and `session show`. Use `export --project all --time all --include metadata,event-files,skills --messages preview` for activity.
+- Only `--sync` can request one incremental sync before collection. Do not access the database or query Team. If required data is unavailable, report the failure.
 - Zero cloud uploads: all generation and browser `usage.json` parsing stay strictly local.
 - Never commit personal user prompts, private repository names, session UUIDs, or live `recall.db` extracts into this public repository. Use synthetic showcase personas for GitHub Pages and tests.
 - Keep `samzong/Recall` completely unmodified from this repository.
@@ -35,7 +35,7 @@ Standalone local-first CLI (`npx @recall-org/recap` / `recall-recap`) and static
 ### Build and verify
 
 - `pnpm check` is the required local and CI gate (`pnpm run typecheck && pnpm test`).
-- Keep runtime `dependencies` empty (`0` third-party runtime packages); rely on Node 22.5+ standard library (`node:sqlite`, `node:http`, `node:child_process`, `node:util`, `node:test`).
+- Keep runtime `dependencies` empty (`0` third-party runtime packages); rely on Node 22.5+ standard library (`node:http`, `node:child_process`, `node:util`, `node:test`).
 
 ### Downstream JSON contract
 

@@ -120,6 +120,10 @@ import fs from "node:fs";
 const args = process.argv.slice(2);
 const fx = JSON.parse(fs.readFileSync(${JSON.stringify(dataPath)}, "utf8"));
 if (args[0] === "info") { process.stdout.write(JSON.stringify(fx.info)); process.exit(0); }
+if (args[0] === "export") {
+  process.stdout.write(fx.sessions.map(session => JSON.stringify({session, message_previews: [], event_files: [], skills: []})).join("\\n"));
+  process.exit(0);
+}
 if (args[0] === "usage") { process.stdout.write(JSON.stringify(fx.usage)); process.exit(0); }
 if (args[0] === "session" && args[1] === "list") {
   process.stdout.write(fx.sessions.map((s) => JSON.stringify(s)).join("\\n") + "\\n");
@@ -172,7 +176,7 @@ test("CLI --json and --out work with fake recall CLI and --demo mode", () => {
   try {
     const jsonRun = spawnSync(process.execPath, [CLI_PATH, "--year", "2026", "--json"], {
       encoding: "utf8",
-      env: { ...process.env, RECALL_BIN: fx.binPath, RECALL_DB_PATH: path.join(fx.dir, "none.db") }
+      env: { ...process.env, RECALL_BIN: fx.binPath }
     });
     assert.equal(jsonRun.status, 0, jsonRun.stderr);
     const payload = JSON.parse(jsonRun.stdout) as RewindPayload;
@@ -186,7 +190,7 @@ test("CLI --json and --out work with fake recall CLI and --demo mode", () => {
       [CLI_PATH, "--year", "2026", "--lang", "en", "--out", outHtmlPath],
       {
         encoding: "utf8",
-        env: { ...process.env, RECALL_BIN: fx.binPath, RECALL_DB_PATH: path.join(fx.dir, "none.db") }
+        env: { ...process.env, RECALL_BIN: fx.binPath }
       }
     );
     assert.equal(outRun.status, 0, outRun.stderr);

@@ -298,7 +298,7 @@ process.exit(child.status ?? 1);
   try {
     const res = spawnSync(process.execPath, [CLI_PATH, "--year", "2026", "--sync", "--json"], {
       encoding: "utf8",
-      env: { ...process.env, RECALL_BIN: shimPath, RECALL_DB_PATH: fx.dbPath }
+      env: { ...process.env, RECALL_BIN: shimPath }
     });
     assert.equal(res.status, 0, res.stderr);
     assert.equal(fs.existsSync(syncMarkerPath), true, "Expected --sync to reach recall binary");
@@ -322,7 +322,6 @@ test("empty-year local collection and usage.json fallback preserve non-null v1 s
     const emptyYearPayload = await collectLocalRecap({
       year: 2020,
       recallBin: fx.binPath,
-      disableSqlite: true
     });
     const validatedEmpty = assertV1RewindPayloadContract(emptyYearPayload);
     const emptyPersona = validatedEmpty.personas[validatedEmpty.default_persona];

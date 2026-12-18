@@ -195,7 +195,7 @@ export async function runCli(
       name: "recap",
       version: readPackageVersion(),
       protocol: 2,
-      min_recall: "1.0.0"
+      min_recall: "1.2.0"
     })}\n`);
     return 0;
   }

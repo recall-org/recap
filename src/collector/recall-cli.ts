@@ -25,14 +25,6 @@ export interface RecallInfoSource {
 
 export interface RecallInfoPayload {
   protocol_version?: number;
-  db_path?: string;
-  database_path?: string;
-  paths?: {
-    database?: string;
-  };
-  database?: {
-    path?: string;
-  };
   remote?: {
     host?: {
       id?: string;
@@ -135,6 +127,9 @@ export class RecallCommandError extends Error {
     }
     if (trimmedStderr.length > 0) {
       parts.push(`- ${trimmedStderr.slice(0, 600)}`);
+    }
+    if (/unexpected argument|unknown include field|unrecognized subcommand|invalid value .preview.|incomplete Recall/i.test(parts.join(" "))) {
+      parts.push("Upgrade Recall to 1.2.0 or later. If you set RECALL_BIN, update it to the new executable.");
     }
     super(parts.join(" "));
     this.name = "RecallCommandError";
@@ -250,31 +245,69 @@ export async function runRecallInfo(options?: RecallCliOptions): Promise<RecallI
   return parseJsonOutput<RecallInfoPayload>(raw, `${bin} ${args.join(" ")}`);
 }
 
-export async function runRecallUsage(options?: RecallCliOptions): Promise<UsageJsonPayload> {
-  const bin = resolveRecallBin(options?.recallBin);
-  const args = ["usage", "--json", "--project", "all", "--time", "all"];
+export async function runRecallUsage(options: RecallCliOptions & { year?: number }): Promise<UsageJsonPayload> {
+  const bin = resolveRecallBin(options.recallBin);
+  const args = ["usage", "--json", "--project", "all", "--no-sync"];
+  if (options.year !== undefined) args.push("--year", String(options.year));
   const raw = await runCommandStdout(bin, args);
-  return parseJsonOutput<UsageJsonPayload>(raw, `${bin} ${args.join(" ")}`);
+  const report = parseJsonOutput<UsageJsonPayload>(raw, `${bin} ${args.join(" ")}`);
+  if (!report?.summary?.tokens || !Array.isArray(report.by_source) || !Array.isArray(report.by_model)
+      || !Array.isArray(report.daily) || !Array.isArray(report.monthly)) {
+    throw new RecallCommandError(bin, 0, "", "Incomplete Recall usage report");
+  }
+  return report;
 }
 
-export function runRecallSessionList(
+export interface ActivityRecord {
+  session: RecallSessionRecord;
+  message_previews: (RecallSessionMessage & { content_chars: number })[];
+  event_files: { path: string; source: string; timestamp: number | null }[];
+  skills: { raw_skill: string; signal: string; max_timestamp: number | null }[];
+}
+
+export async function runRecallExport(bin: string, visit: (row: ActivityRecord) => void): Promise<number> {
+  const args = ["export", "--project", "all", "--time", "all", "--include",
+    "metadata,event-files,skills", "--messages", "preview"];
+  let count = 0;
+  await runJsonLines(bin, args, (row) => {
+    const record = row as ActivityRecord;
+    if (!record.session?.id || !Array.isArray(record.message_previews) ||
+        !Array.isArray(record.event_files) || !Array.isArray(record.skills)) {
+      throw new Error("Incomplete Recall export");
+    }
+    visit(record);
+    count++;
+  });
+  return count;
+}
+
+export async function runRecallSessionList(
   options?: RecallSessionListOptions
 ): Promise<RecallSessionRecord[]> {
   const bin = resolveRecallBin(options?.recallBin);
-  const args = ["session", "list", "--project", "all", "--all", "--format", "jsonl"];
+  const args = ["session", "list", "--local-only", "--project", "all", "--all", "--format", "jsonl"];
   if (options?.sync === true) {
     args.push("--sync");
   }
+  const records: RecallSessionRecord[] = [];
+  await runJsonLines(bin, args, (row) => {
+    const session = row as RecallSessionRecord;
+    if (!session?.id || !session.source) throw new Error("Incomplete Recall session");
+    records.push(session);
+  });
+  return records;
+}
+
+function runJsonLines(bin: string, args: string[], visit: (row: unknown) => void): Promise<void> {
   const commandDisplay = `${bin} ${args.join(" ")}`;
 
-  return new Promise<RecallSessionRecord[]>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const child = spawn(bin, args, {
       stdio: ["ignore", "pipe", "pipe"]
     });
-    const records: RecallSessionRecord[] = [];
     const stderrChunks: Buffer[] = [];
     let stderrBytes = 0;
-    let remainder = "";
+    const fragments: string[] = [];
     let parseError: string | null = null;
     let settled = false;
 
@@ -291,25 +324,22 @@ export function runRecallSessionList(
         return;
       }
       try {
-        const parsed = JSON.parse(trimmed) as unknown;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          records.push(parsed as RecallSessionRecord);
-        }
+        visit(JSON.parse(trimmed));
       } catch (err) {
-        parseError = err instanceof Error ? err.message : "Malformed JSONL row";
+        parseError = "Malformed or incomplete Recall record";
       }
     };
 
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
-      remainder += chunk;
-      let newlineIndex = remainder.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = remainder.slice(0, newlineIndex);
-        remainder = remainder.slice(newlineIndex + 1);
-        consumeLine(line);
-        newlineIndex = remainder.indexOf("\n");
+      let start = 0;
+      for (let end = chunk.indexOf("\n"); end >= 0; end = chunk.indexOf("\n", start)) {
+        fragments.push(chunk.slice(start, end));
+        consumeLine(fragments.join(""));
+        fragments.length = 0;
+        start = end + 1;
       }
+      if (start < chunk.length) fragments.push(chunk.slice(start));
     });
 
     child.stderr.on("data", (chunk: Buffer) => {
@@ -337,9 +367,7 @@ export function runRecallSessionList(
         finishReject(new RecallCommandError(commandDisplay, code, stderrText));
         return;
       }
-      if (remainder.trim().length > 0) {
-        consumeLine(remainder);
-      }
+      if (fragments.length) consumeLine(fragments.join(""));
       if (parseError !== null) {
         finishReject(
           new RecallCommandError(commandDisplay, code, stderrText, `Invalid JSONL output: ${parseError}`)
@@ -347,7 +375,7 @@ export function runRecallSessionList(
         return;
       }
       settled = true;
-      resolve(records);
+      resolve();
     });
   });
 }
@@ -361,6 +389,7 @@ export async function runRecallSessionShow(
   const args = [
     "session",
     "show",
+    "--local-only",
     "--id",
     id,
     "--format",

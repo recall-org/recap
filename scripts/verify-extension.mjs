@@ -34,7 +34,7 @@ let server;
 let windowsJunction;
 try {
   const manifest = JSON.parse(run(binary, ["--recall-extension-manifest"]));
-  assert.deepEqual(manifest, { name: "recap", version, protocol: 2, min_recall: "1.0.0" });
+  assert.deepEqual(manifest, { name: "recap", version, protocol: 2, min_recall: "1.2.0" });
   assert.equal(run(binary, ["--version"]).trim(), version);
   assert.equal(JSON.parse(run(binary, ["--demo", "--json"])).mode, "demo");
   assert.deepEqual(fs.readdirSync(sandbox), [], "Manifest, version, and demo JSON commands must not write files");

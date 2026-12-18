@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 
 import {
@@ -12,7 +9,8 @@ import {
   isProtocolMachineText,
   isToolCallMessage
 } from "../../src/collector/human-filter.js";
-import { enrichFromSqlite } from "../../src/collector/index.js";
+import { createMessageCollector } from "../../src/collector/messages.js";
+import type { RecallSessionMessage } from "../../src/collector/recall-cli.js";
 import { normalizeYearSessions } from "../../src/collector/session-analytics.js";
 import {
   computeLongestNight,
@@ -102,98 +100,63 @@ test("human-filter handles protocol artifacts and logical-conversation template 
   );
 });
 
-test("SQLite message extraction preserves Cursor agent mode and duplicate imports while filtering tool_result runs and subagents", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recap-noise-sqlite-"));
-  const dbPath = path.join(dir, "recall.db");
-  try {
-    const { DatabaseSync } = await import("node:sqlite");
-    const db = new DatabaseSync(dbPath);
-    db.exec(`
-      CREATE TABLE sessions (
-        id TEXT PRIMARY KEY,
-        source TEXT NOT NULL,
-        source_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        directory TEXT,
-        started_at INTEGER NOT NULL,
-        updated_at INTEGER,
-        message_count INTEGER NOT NULL DEFAULT 0,
-        thread_role TEXT,
-        entrypoint TEXT
-      );
-      CREATE TABLE messages (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_id TEXT NOT NULL,
-        role TEXT NOT NULL,
-        content TEXT NOT NULL,
-        timestamp INTEGER,
-        seq INTEGER NOT NULL,
-        origin TEXT NOT NULL DEFAULT 'unknown',
-        source_kind TEXT
-      );
-    `);
+test("message analysis preserves Cursor agent mode and filters duplicate imports, tool replies and subagents", () => {
+  const t1 = localEpochMs(2026, 4, 10, 14, 0);
+  const tNight = localEpochMs(2026, 4, 11, 2, 0);
+  const batchTemplate =
+    "Automated CI pipeline status relay: never merge when status check fails on target branch";
+  const duplicateImportedCorrection =
+    "never mutate the shared cache entry in place during request retries";
 
-    const t1 = localEpochMs(2026, 4, 10, 14, 0);
-    const tNight = localEpochMs(2026, 4, 11, 2, 0);
-    const batchTemplate =
-      "Automated CI pipeline status relay: never merge when status check fails on target branch";
-    const duplicateImportedCorrection =
-      "never mutate the shared cache entry in place during request retries";
-
-    const insSess = db.prepare(
-      "INSERT INTO sessions (id, source, source_id, title, started_at, message_count, thread_role, entrypoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-    );
-    insSess.run("primary-1", "claude-code", "p1", "Debug cache invalidation", t1, 16, "primary", "cli");
-    insSess.run("cursor-agent-1", "cursor", "c1", "Cursor interactive agent mode", t1 + 5000, 4, null, "agent");
-    insSess.run("cursor-agent-1-import", "cursor", "c1", "Cursor interactive agent mode", t1 + 5000, 4, null, "agent");
-    insSess.run("sub-1", "claude-code", "s1", "Subagent scan", t1, 6, "subagent", "cli");
-
-    const insMsg = db.prepare(
-      "INSERT INTO messages (session_id, role, content, timestamp, seq, origin, source_kind) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    );
-    insMsg.run("primary-1", "user", "fix all", t1, 0, "unknown", null);
-    insMsg.run("primary-1", "assistant", '\n[Bash] {"command":"git status"}', t1 + 1000, 1, "unknown", null);
-    insMsg.run("primary-1", "user", "git commit output line 1", t1 + 2000, 2, "unknown", null);
-    insMsg.run("primary-1", "user", "git commit output line 2", t1 + 3000, 3, "unknown", null);
-    insMsg.run("primary-1", "assistant", "Done checking status.", t1 + 4000, 4, "unknown", null);
-    insMsg.run("primary-1", "user", "fix all", tNight, 5, "unknown", null);
-    insMsg.run("primary-1", "assistant", '[Read] {"path":"a.ts"}', tNight + 1000, 6, "unknown", null);
-    insMsg.run("primary-1", "user", "don't touch this tool result payload", tNight + 2000, 7, "unknown", null);
-    insMsg.run("primary-1", "assistant", "Read complete.", tNight + 3000, 8, "unknown", null);
-    insMsg.run("primary-1", "user", "git commit now", tNight + 4000, 9, "unknown", null);
-    insMsg.run("primary-1", "user", "(Bash completed with no output)", tNight + 6000, 10, "unknown", null);
-    insMsg.run("primary-1", "assistant", "[summary] Completed build and pushed draft PR.", tNight + 7000, 11, "unknown", null);
-    insMsg.run("primary-1", "user", "keep going", tNight + 8000, 12, "unknown", null);
-    insMsg.run("primary-1", "user", `${batchTemplate} (#101)`, tNight + 11000, 13, "unknown", null);
-
-    insMsg.run("cursor-agent-1", "user", "keep going", tNight + 9000, 0, "unknown", null);
-    insMsg.run("cursor-agent-1", "user", duplicateImportedCorrection, tNight + 9500, 1, "unknown", null);
-    insMsg.run("cursor-agent-1", "user", `${batchTemplate} (#102)`, tNight + 12000, 2, "unknown", null);
-    insMsg.run("cursor-agent-1-import", "user", "keep going", tNight + 9000, 0, "unknown", null);
-    insMsg.run("cursor-agent-1-import", "user", duplicateImportedCorrection, tNight + 9500, 1, "unknown", null);
-
-    insMsg.run("sub-1", "user", "subagent phrase", t1, 0, "unknown", null);
-    insMsg.run("sub-1", "user", "subagent phrase", t1 + 1000, 1, "unknown", null);
-    db.close();
-
-    const result = await enrichFromSqlite(dbPath, 2026);
-    assert.ok(result);
-    assert.deepEqual(
-      result.top_catchphrases.map((c) => ({ text: c.text, count: c.count })),
-      [
-        { text: "fix all", count: 2 },
-        { text: "keep going", count: 2 }
-      ]
-    );
-    assert.equal(result.commit_night_stat.total, 1);
-    assert.equal(result.commit_night_stat.night, 1);
-    assert.deepEqual(
-      result.operator_corrections.map((c) => c.text),
-      [duplicateImportedCorrection]
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+  const messages: Record<string, RecallSessionMessage[]> = {};
+  function addMessage(id: string, role: string, content: string, timestamp: number, seq: number, origin: string, source_kind: string | null) {
+    (messages[id] ??= []).push({role, content, timestamp, seq, origin, source_kind});
   }
+  addMessage("primary-1", "user", "fix all", t1, 0, "unknown", null);
+  addMessage("primary-1", "assistant", '\n[Bash] {"command":"git status"}', t1 + 1000, 1, "unknown", null);
+  addMessage("primary-1", "user", "git commit output line 1", t1 + 2000, 2, "unknown", null);
+  addMessage("primary-1", "user", "git commit output line 2", t1 + 3000, 3, "unknown", null);
+  addMessage("primary-1", "assistant", "Done checking status.", t1 + 4000, 4, "unknown", null);
+  addMessage("primary-1", "user", "fix all", tNight, 5, "unknown", null);
+  addMessage("primary-1", "assistant", '[Read] {"path":"a.ts"}', tNight + 1000, 6, "unknown", null);
+  addMessage("primary-1", "user", "don't touch this tool result payload", tNight + 2000, 7, "unknown", null);
+  addMessage("primary-1", "assistant", "Read complete.", tNight + 3000, 8, "unknown", null);
+  addMessage("primary-1", "user", "git commit now", tNight + 4000, 9, "unknown", null);
+  addMessage("primary-1", "user", "(Bash completed with no output)", tNight + 6000, 10, "unknown", null);
+  addMessage("primary-1", "assistant", "[summary] Completed build and pushed draft PR.", tNight + 7000, 11, "unknown", null);
+  addMessage("primary-1", "user", "keep going", tNight + 8000, 12, "unknown", null);
+  addMessage("primary-1", "user", `${batchTemplate} (#101)`, tNight + 11000, 13, "unknown", null);
+
+  addMessage("cursor-agent-1", "user", "keep going", tNight + 9000, 0, "unknown", null);
+  addMessage("cursor-agent-1", "user", duplicateImportedCorrection, tNight + 9500, 1, "unknown", null);
+  addMessage("cursor-agent-1", "user", `${batchTemplate} (#102)`, tNight + 12000, 2, "unknown", null);
+  addMessage("cursor-agent-1-import", "user", "keep going", tNight + 9000, 0, "unknown", null);
+  addMessage("cursor-agent-1-import", "user", duplicateImportedCorrection, tNight + 9500, 1, "unknown", null);
+
+  addMessage("sub-1", "user", "subagent phrase", t1, 0, "unknown", null);
+  addMessage("sub-1", "user", "subagent phrase", t1 + 1000, 1, "unknown", null);
+  const collector = createMessageCollector(2026);
+  for (const [id, rows] of Object.entries(messages)) {
+    collector.add({
+      session: {id, source: id.startsWith("cursor") ? "cursor" : "claude-code",
+        source_id: id.replace(/-import$/, ""), topology: {thread_role: id === "sub-1" ? "subagent" : undefined}},
+      message_previews: rows.map(m => ({...m, content_chars: Array.from(m.content ?? "").length})), skills: [], event_files: []
+    });
+  }
+  const result = collector.finish();
+  assert.deepEqual(
+    result.top_catchphrases.map((c) => ({ text: c.text, count: c.count })),
+    [
+      { text: "fix all", count: 2 },
+      { text: "keep going", count: 2 }
+    ]
+  );
+  assert.equal(result.commit_night_stat.total, 1);
+  assert.equal(result.commit_night_stat.night, 1);
+  assert.deepEqual(
+    result.operator_corrections.map((c) => c.text),
+    [duplicateImportedCorrection]
+  );
 });
 
 test("session stories preserve Cursor agent sessions and imported copies while deduplicating cross-conversation templates", () => {

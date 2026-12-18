@@ -1,6 +1,5 @@
 import {
   PAYLOAD_SCHEMA_VERSION,
-  type HardestFile,
   type PersonaData,
   type RewindPayload
 } from "../contracts/payload.js";
@@ -26,6 +25,8 @@ import {
   type RecallSessionRecord,
   normalizeTimestampMs,
   runRecallInfo,
+  resolveRecallBin,
+  runRecallExport,
   runRecallSessionList,
   runRecallSessionShow,
   runRecallSync,
@@ -48,11 +49,7 @@ import {
   computeLostPrototypes,
   computeUnfinishedQ4
 } from "./session-stories.js";
-import {
-  type SqliteEnrichmentResult,
-  discoverRecallDbPath,
-  enrichFromSqlite
-} from "./sqlite-enrichment.js";
+import { createActivityCollector } from "./activity.js";
 import { type UsageJsonPayload, usageJsonToPersonaData } from "./usage-json.js";
 
 export {
@@ -65,8 +62,6 @@ export {
   computeLongestStreak,
   computeTopSources,
   countDistinctModels,
-  discoverRecallDbPath,
-  enrichFromSqlite,
   normalizeTimestampMs,
   runRecallInfo,
   runRecallSessionList,
@@ -85,7 +80,6 @@ export type {
   RecallSessionMessage,
   RecallSessionRecord,
   SourceAggregateInput,
-  SqliteEnrichmentResult,
   UsageJsonPayload
 };
 
@@ -93,8 +87,6 @@ export interface CollectOptions {
   year?: number;
   label?: string;
   recallBin?: string;
-  dbPath?: string | false;
-  disableSqlite?: boolean;
   sync?: boolean;
   personaKey?: string;
   now?: Date;
@@ -106,40 +98,25 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
   const recallBin = options?.recallBin;
   const personaKey = options?.personaKey?.trim() || "local";
 
-  let infoJson: RecallInfoPayload;
-  let usageJson: UsageJsonPayload;
-  let allSessions: RecallSessionRecord[];
-
-  if (options?.sync === true) {
-    allSessions = await runRecallSessionList({ recallBin, sync: true });
-    [infoJson, usageJson] = await Promise.all([
-      runRecallInfo({ recallBin }),
-      runRecallUsage({ recallBin })
-    ]);
-  } else {
-    [infoJson, usageJson, allSessions] = await Promise.all([
-      runRecallInfo({ recallBin }),
-      runRecallUsage({ recallBin }),
-      runRecallSessionList({ recallBin, sync: false })
-    ]);
+  const activities = createActivityCollector(year);
+  const synced = options?.sync ? await runRecallSessionList({ recallBin, sync: true }) : null;
+  const [infoJson, usageJson, allSessions, exportCount] = await Promise.all([
+    runRecallInfo({ recallBin }),
+    runRecallUsage({ recallBin, year }),
+    synced ?? runRecallSessionList({ recallBin }),
+    runRecallExport(resolveRecallBin(recallBin), activities.add)
+  ]);
+  if (exportCount !== allSessions.length) {
+    throw new Error("The session list and export counts differ. Run Recap again after indexing finishes.");
   }
-
-  let sqliteData: SqliteEnrichmentResult | null = null;
-  if (options?.disableSqlite !== true && options?.dbPath !== false) {
-    const dbPath = discoverRecallDbPath(infoJson, options?.dbPath);
-    if (dbPath) {
-      sqliteData = await enrichFromSqlite(dbPath, year);
-    }
-  }
+  const activity = activities.finish();
 
   const label = scrubSecrets(options?.label?.trim() || "local");
   const usageBaseline = usageJsonToPersonaData(usageJson, { year, label });
   const yearSessions = normalizeYearSessions(allSessions, year);
   const repeatedTitlePrefixes = buildSessionTemplatePrefixes(yearSessions);
-  if (sqliteData?.repeated_template_prefixes) {
-    for (const prefix of sqliteData.repeated_template_prefixes) {
-      repeatedTitlePrefixes.add(prefix);
-    }
+  for (const prefix of activity.repeated_template_prefixes) {
+    repeatedTitlePrefixes.add(prefix);
   }
 
   const primaryCandidates = (() => {
@@ -209,66 +186,21 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
   const active_days = activeDates.length;
   const longest_streak = computeLongestStreak(activeDates);
 
-  const total_sessions =
-    yearSessions.length > 0 ? yearSessions.length : usageBaseline.total_sessions;
+  let total_sessions = yearSessions.length;
+  if (!total_sessions && usageBaseline.total_sessions) {
+    const allUsage = await runRecallUsage({ recallBin });
+    total_sessions = usageJsonToPersonaData(allUsage, { year, label }).total_sessions;
+  }
   const effectiveMonthlySessions =
     yearSessions.length > 0 ? monthly_sessions : usageBaseline.monthly_sessions;
 
-  const useSqliteUsage = sqliteData?.has_usage_rollups === true;
-  const usageSourceInputs: SourceAggregateInput[] = useSqliteUsage
-    ? sqliteData!.year_usage_by_source
-    : usageBaseline.top_sources.map((item) => ({
-        source: item.source,
-        sessions: item.sessions,
-        messages: item.messages,
-        input_tokens: item.input_tokens,
-        output_tokens: item.output_tokens,
-        cache_read_tokens: item.cache_read_tokens,
-        cache_write_tokens: Math.max(
-          0,
-          item.tokens - item.input_tokens - item.output_tokens - item.cache_read_tokens
-        ),
-        reasoning_tokens: 0
-      }));
-
+  const usageSourceInputs = (usageJson.by_source ?? []).map((entry) => ({
+    source: entry.source ?? "",
+    sessions: entry.sessions ?? 0,
+    ...normalizeRawTokens(entry.tokens)
+  }));
   const top_sources = computeTopSources(mergeTopSources(yearSessions, usageSourceInputs));
-
-  const modelInputs: ModelUsageInput[] = useSqliteUsage
-    ? sqliteData!.year_usage_by_model
-    : usageBaseline.favorite_models.map((item) => ({
-        provider: item.provider,
-        model: item.model,
-        sessions: item.sessions,
-        events: item.events,
-        input_tokens: item.input_tokens,
-        output_tokens: item.output_tokens,
-        cache_read_tokens: item.cache_read_tokens,
-        cache_write_tokens: Math.max(
-          0,
-          item.tokens - item.input_tokens - item.output_tokens - item.cache_read_tokens
-        ),
-        reasoning_tokens: 0
-      }));
-
-  const favorite_models = useSqliteUsage
-    ? computeFavoriteModels(modelInputs)
-    : usageBaseline.favorite_models;
-  const modelsCount = useSqliteUsage
-    ? countDistinctModels(modelInputs)
-    : usageBaseline.token_breakdown.models_count;
-
-  const sqliteTokensTotal = sqliteData?.year_usage_tokens
-    ? normalizeRawTokens(sqliteData.year_usage_tokens).total_tokens
-    : 0;
-  const effectiveTokenTotals: RawTokenTotals =
-    useSqliteUsage &&
-    sqliteData?.year_usage_tokens &&
-    (sqliteTokensTotal > 0 || usageBaseline.total_tokens === 0)
-      ? sqliteData.year_usage_tokens
-      : usageBaseline.token_breakdown;
-
-  const token_breakdown = buildTokenBreakdown(effectiveTokenTotals, modelsCount);
-  const cache_reuse_pct = computeCacheReusePct(token_breakdown);
+  const { favorite_models, token_breakdown, cache_reuse_pct } = usageBaseline;
 
   const distinctAgents = new Set<string>(yearSessions.map((s) => s.source));
   if (distinctAgents.size === 0) {
@@ -277,33 +209,19 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
     }
   }
 
-  let hosts_count = Math.max(sessionHostIds.size, sqliteData?.hosts_count ?? 0);
+  let hosts_count = sessionHostIds.size;
   if (hosts_count === 0 && total_sessions > 0 && infoJson.remote?.host?.id) {
     hosts_count = 1;
   }
 
-  const parent_links =
-    sqliteData?.parent_links !== null && sqliteData?.parent_links !== undefined
-      ? Math.max(sqliteData.parent_links, sessionParentLinks)
-      : sessionParentLinks;
+  const parent_links = sessionParentLinks;
 
   const night_share_pct =
     yearSessions.length > 0 ? roundOneDecimal((nightSessionsCount / yearSessions.length) * 100) : 0;
 
-  const hasSqlitePromptCompression =
-    sqliteData !== null && sqliteData.prompt_compression.some((q) => q.samples > 0);
-  const prompt_compression = hasSqlitePromptCompression
-    ? sqliteData!.prompt_compression
+  const prompt_compression = activity.prompt_compression.some((q) => q.samples > 0)
+    ? activity.prompt_compression
     : computeFallbackPromptCompression(yearSessions, repeatedTitlePrefixes);
-
-  const emptyHardestFile: HardestFile = {
-    repo: "",
-    file: "",
-    ext: "",
-    agents: 0,
-    sessions: 0,
-    span: ""
-  };
 
   const date_window =
     activeDates.length > 0
@@ -326,8 +244,8 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
     night_share_pct,
     cache_reuse_pct,
     total_tokens: token_breakdown.total_tokens,
-    core_skills: sqliteData?.core_skills ?? 0,
-    occasional_skills: sqliteData?.occasional_skills ?? 0,
+    core_skills: activity.core_skills,
+    occasional_skills: activity.occasional_skills,
     token_breakdown,
     top_sources,
     favorite_models,
@@ -336,19 +254,19 @@ export async function collectLocalRecap(options?: CollectOptions): Promise<Rewin
     first_prompt,
     latest_prompt,
     prompt_compression,
-    top_catchphrases: sqliteData?.top_catchphrases ?? [],
-    night_catchphrases: sqliteData?.night_catchphrases ?? [],
+    top_catchphrases: activity.top_catchphrases,
+    night_catchphrases: activity.night_catchphrases,
     longest_night: computeLongestNight(yearSessions, repeatedTitlePrefixes),
     lost_prototypes: computeLostPrototypes(yearSessions, repeatedTitlePrefixes),
-    operator_corrections: sqliteData?.operator_corrections ?? [],
+    operator_corrections: activity.operator_corrections,
     unfinished_q4: computeUnfinishedQ4(yearSessions, repeatedTitlePrefixes),
-    hardest_file: sqliteData?.hardest_file ?? emptyHardestFile,
+    hardest_file: activity.hardest_file,
     monthly_sessions: effectiveMonthlySessions,
     monthly_tokens: usageBaseline.monthly_tokens,
     hourly_sessions,
     daily_heatmap,
     top_repos: computeTopRepos(yearSessions),
-    commit_night_stat: sqliteData?.commit_night_stat ?? { night: 0, total: 0, pct: 0 }
+    commit_night_stat: activity.commit_night_stat
   };
 
   const extracted_seconds = Math.round(((Date.now() - startedClock) / 1000) * 100) / 100;

@@ -6,7 +6,7 @@ Try the interactive public showcase at [https://recall-org.github.io/recap/](htt
 
 ## Quick start
 
-Install Node.js 22.5 or newer and the Recall CLI before you run `@recall-org/recap`.
+Install Node.js 22.5 or newer and Recall 1.2.0 or newer before you run `@recall-org/recap`.
 
 1. Install Recall and index your local coding sessions:
 
@@ -29,7 +29,7 @@ npx @recall-org/recap --demo
 ## Recall extension
 
 Recap can also run as a managed Recall extension. It uses the same collector and report code as the npm CLI.
-The extension requires Recall 1.0.0 or newer and includes its own Node runtime.
+The extension requires Recall 1.2.0 or newer and includes its own Node runtime.
 After the first extension release enters the official catalog, install and run it with:
 
 ```bash
@@ -73,8 +73,9 @@ Open [https://recall-org.github.io/recap/](https://recall-org.github.io/recap/) 
 
 All data collection, HTML generation, and PNG rendering run on your machine with zero runtime npm dependencies and zero cloud uploads.
 
-- The primary collector reads [Recall](https://github.com/samzong/Recall) through its CLI Protocol 2 commands (`recall info --format json`, `recall usage --json --project all --time all`, `recall session list --project all --all --format jsonl`, and `recall session show`).
-- Optional voiceprint enrichment opens `recall.db` strictly in read-only mode (`{ open: true, readOnly: true }` and `PRAGMA query_only = ON`) through the built-in `node:sqlite` module. If `node:sqlite` or `recall.db` is missing, unreadable, or changed, the CLI falls back to CLI-only output.
+- Recap reads the local index through the [Recall CLI](https://github.com/samzong/Recall). It includes imports, personal copies from other devices and local sessions that you shared with Team. Recap never queries Team.
+- By default, Recap reads the existing index. With `--sync`, Recall runs one incremental sync before Recap reads the index.
+- Recap counts sessions by start time and usage by event time in your local calendar year. A session that starts in December can contribute messages and file activity in January. For each skill and signal in a session, Recap uses the last indexed time.
 - A fail-closed scrubber removes API keys, GitHub/AWS/Slack/Google tokens, `Bearer` headers, bare JWTs, PEM private keys, key/value secrets, URL credentials, and inline local home paths before data enters the HTML bundle.
 
 ## Development
@@ -109,7 +110,6 @@ The verifier queries the Windows roaming folder and redirects the new Recall dir
 It refuses to replace an existing directory and removes its junction after validation.
 It exercises `recall recap --json`, HTML export, and the standalone loopback preview, then removes its temporary data.
 It checks for one session, 150 tokens, schema version 1, and an unchanged Recall database.
-This path passed on macOS arm64 with Recall 1.0.0 on December 11, 2026.
 It validates local dispatch; it does not publish a catalog entry or test a production catalog installation.
 
 CI builds and runs this path on Linux x64, macOS x64, macOS arm64, and Windows x64.

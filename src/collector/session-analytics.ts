@@ -106,7 +106,7 @@ function resolveSessionText(record: RecallSessionRecord): string {
   return "";
 }
 
-function resolveConversationKey(
+export function resolveConversationKey(
   record: RecallSessionRecord,
   id: string,
   source: string
@@ -207,6 +207,24 @@ export function normalizeYearSessions(records: RecallSessionRecord[], year: numb
   return result;
 }
 
+export function isPromptMessage(msg: RecallSessionMessage): boolean {
+  const origin = typeof msg.origin === "string" ? msg.origin.trim().toLowerCase() : "";
+  if (origin === "context" || origin === "automation" || origin === "tool" || origin === "system") {
+    return false;
+  }
+  const sourceKind = typeof msg.source_kind === "string" ? msg.source_kind.trim().toLowerCase() : "";
+  if (
+    sourceKind === "tool_result" ||
+    sourceKind === "tool" ||
+    sourceKind === "system" ||
+    sourceKind === "context" ||
+    sourceKind === "automation"
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function pickUserPromptFromMessages(
   messages: RecallSessionMessage[] | undefined,
   repeatedPrefixes?: ReadonlySet<string>
@@ -228,20 +246,7 @@ function pickUserPromptFromMessages(
     if (afterToolCall) {
       continue;
     }
-    const origin = typeof msg.origin === "string" ? msg.origin.trim().toLowerCase() : "";
-    if (origin === "context" || origin === "automation" || origin === "tool" || origin === "system") {
-      continue;
-    }
-    const sourceKind = typeof msg.source_kind === "string" ? msg.source_kind.trim().toLowerCase() : "";
-    if (
-      sourceKind === "tool_result" ||
-      sourceKind === "tool" ||
-      sourceKind === "system" ||
-      sourceKind === "context" ||
-      sourceKind === "automation"
-    ) {
-      continue;
-    }
+    if (!isPromptMessage(msg)) continue;
     const collapsed = content.replace(/\s+/g, " ").trim();
     if (collapsed.length === 0) {
       continue;
