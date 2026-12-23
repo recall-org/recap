@@ -34,7 +34,7 @@ export function renderHtmlBundle(
   const isDemo = payload.mode === "demo";
   const embeddedJson = escapeEmbeddedJson(payload);
 
-  const recallRepoUrl = "https://github.com/samzong/Recall";
+  const recallRepoUrl = "https://github.com/recall-org/Recall";
   const escapedUsageCmd = "recall usage --json --project all --time all &gt; usage.json";
   const initialDemoSlot = isDemo
     ? `<div id="recap-demo-slot"><div class="demo-callout" data-demo-drop="1"><div class="demo-callout-copy"><span class="demo-badge-line">● ${
@@ -75,7 +75,7 @@ ${WEB_STYLES}
         <div class="mobile-demo-bar${isDemo ? "" : " is-hidden"}" id="mobile-demo-bar"></div>
         <div class="progress-bars" id="progress-bars" role="tablist" aria-label="Recap progress"></div>
         <div class="top-bar">
-          <a class="brand-pill" id="deck-brand-link" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star samzong/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
+          <a class="brand-pill" id="deck-brand-link" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star recall-org/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
             <span class="brand-dot"></span>
             <span id="brand-title">RECALL '${shortYear}</span>
           </a>
@@ -111,7 +111,7 @@ ${WEB_STYLES}
   <header class="report-header">
     <div class="report-header-inner">
       <div style="display:flex; align-items:center; gap:12px;">
-        <a class="brand-pill" id="rep-brand-link" style="font-size:12px; color:var(--ink);" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star samzong/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
+        <a class="brand-pill" id="rep-brand-link" style="font-size:12px; color:var(--ink);" href="${recallRepoUrl}" target="_blank" rel="noopener noreferrer" title="${defaultLang === "en" ? "Star recall-org/Recall on GitHub" : "在 GitHub 给 Recall 点 Star"}">
           <span class="brand-dot"></span>
           <span id="rep-brand-title">RECALL RECAP '${shortYear}</span>
         </a>

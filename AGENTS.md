@@ -30,7 +30,7 @@ Standalone local-first CLI (`npx @recall-org/recap` / `recall-recap`) and static
 - Only `--sync` can request one incremental sync before collection. Do not access the database or query Team. If required data is unavailable, report the failure.
 - Zero cloud uploads: all generation and browser `usage.json` parsing stay strictly local.
 - Never commit personal user prompts, private repository names, session UUIDs, or live `recall.db` extracts into this public repository. Use synthetic showcase personas for GitHub Pages and tests.
-- Keep `samzong/Recall` completely unmodified from this repository.
+- Keep `recall-org/Recall` completely unmodified from this repository.
 
 ### Build and verify
 
