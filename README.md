@@ -1,6 +1,6 @@
 # @recall-org/recap
 
-`@recall-org/recap` generates a local-first AI coding year-in-review for [Recall](https://github.com/samzong/Recall). It builds an 8-card mobile-first Recap Story Deck, a 7-chapter desktop web report, and bilingual (`zh` and `en`) PNG share cards for X.
+`@recall-org/recap` generates a local-first AI coding year-in-review for [Recall](https://github.com/recall-org/Recall). It builds an 8-card mobile-first Recap Story Deck, a 7-chapter desktop web report, and bilingual (`zh` and `en`) PNG share cards for X.
 
 Try the interactive public showcase at [https://recall-org.github.io/recap/](https://recall-org.github.io/recap/).
 
@@ -73,7 +73,7 @@ Open [https://recall-org.github.io/recap/](https://recall-org.github.io/recap/) 
 
 All data collection, HTML generation, and PNG rendering run on your machine with zero runtime npm dependencies and zero cloud uploads.
 
-- Recap reads the local index through the [Recall CLI](https://github.com/samzong/Recall). It includes imports, personal copies from other devices and local sessions that you shared with Team. Recap never queries Team.
+- Recap reads the local index through the [Recall CLI](https://github.com/recall-org/Recall). It includes imports, personal copies from other devices and local sessions that you shared with Team. Recap never queries Team.
 - By default, Recap reads the existing index. With `--sync`, Recall runs one incremental sync before Recap reads the index.
 - Recap counts sessions by start time and usage by event time in your local calendar year. A session that starts in December can contribute messages and file activity in January. For each skill and signal in a session, Recap uses the last indexed time.
 - A fail-closed scrubber removes API keys, GitHub/AWS/Slack/Google tokens, `Bearer` headers, bare JWTs, PEM private keys, key/value secrets, URL credentials, and inline local home paths before data enters the HTML bundle.

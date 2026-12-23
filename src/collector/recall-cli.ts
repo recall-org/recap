@@ -104,7 +104,7 @@ export class RecallNotFoundError extends Error {
 
   constructor(binary: string) {
     super(
-      `Recall CLI binary "${binary}" was not found. Install Recall (https:\x2f\x2fgithub.com\x2fsamzong\x2fRecall) or pass --recall-bin / RECALL_BIN.`
+      `Recall CLI binary "${binary}" was not found. Install Recall (https:\x2f\x2fgithub.com\x2frecall-org\x2fRecall) or pass --recall-bin / RECALL_BIN.`
     );
     this.name = "RecallNotFoundError";
     this.binary = binary;

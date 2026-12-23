@@ -69,7 +69,7 @@ export const CLIENT_DECK_CHROME = String.raw`  function renderDemoCalloutHtml(is
 
     document.getElementById("brand-title").textContent = "RECALL '" + String(cur.year).slice(-2);
     const brandLink = document.getElementById("deck-brand-link");
-    if (brandLink) brandLink.title = t("在 GitHub 给 Recall 点 Star", "Star samzong/Recall on GitHub");
+    if (brandLink) brandLink.title = t("在 GitHub 给 Recall 点 Star", "Star recall-org/Recall on GitHub");
     document.getElementById("btn-open-report").textContent = t("完整版", "Web");
     document.getElementById("btn-lang").textContent = state.lang === "zh" ? "EN" : "中文";
     document.getElementById("btn-theme").textContent = isDark ? t("亮", "Light") : t("暗", "Dark");
